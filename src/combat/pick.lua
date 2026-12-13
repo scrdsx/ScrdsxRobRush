@@ -86,4 +86,22 @@ function Pick.best(o)
 	return nil
 end
 
+-- why nothing gets picked: counts for the settings panel
+function Pick.explain()
+	local seen, valid, why = #Units.list, 0, {}
+	for _, u in ipairs(Units.list) do
+		if Targets.valid(u) then valid = valid + 1
+		elseif Units.ok(u) then
+			local r
+			if u.hum.Health <= 0 then r = "dead"
+			elseif not Targets.isEnemy(u) then r = "same side"
+			else r = "filtered" end
+			why[r] = (why[r] or 0) + 1
+		end
+	end
+	local parts = {}
+	for k, n in pairs(why) do parts[#parts + 1] = n .. " " .. k end
+	return ("%d players seen  ·  %d shootable%s"):format(seen, valid, #parts > 0 and ("\nskipped: " .. table.concat(parts, ", ")) or "")
+end
+
 return Pick

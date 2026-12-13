@@ -56,6 +56,7 @@ function Targets.valid(u)
 	if cfg.skipDowned and not Rob.InFight(m) then return false end
 	if cfg.skipImmune and Rob.Immune(m) then return false end
 	if cfg.skipFriends and Targets.isFriend(u.plr) then return false end
+	if Rob.SameParty(u.plr) then return false end
 	return true
 end
 

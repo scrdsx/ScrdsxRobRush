@@ -27,9 +27,47 @@ function Rob.Immune(model)
 	return type(u) == "number" and u > workspace:GetServerTimeNow()
 end
 
--- "in the fight" = alive and no RRState (knocked, dead, surrendered, cuffed ...)
+-- "in the fight": alive and not out of it. The game's own AimAssist only skips "Dead"; the states seen in the dump are
+-- Knocked, Dead, Tumble (ragdoll, gets back up), Hidden, Arrested, Surrender. Anything unknown counts as fighting, so a state the
+-- dump doesn't show can never hide every player from the aimbot.
+local OUT = { Knocked = true, Dead = true, Arrested = true }
 function Rob.InFight(model)
-	return model:GetAttribute("RRState") == nil
+	local s = model:GetAttribute("RRState")
+	return s == nil or not OUT[s]
+end
+
+-- same party (RRParty on the player) = teammate; the game's AimAssist never targets them
+function Rob.SameParty(plr)
+	if not plr then return false end
+	local mine = lp:GetAttribute("RRParty")
+	return mine ~= nil and mine == plr:GetAttribute("RRParty")
+end
+
+-- The game's OWN copy of a module's table. An executor's require can run a second copy of a ModuleScript; patching that copy changes
+-- nothing the game uses. getgc(true) walks the live heap, so it finds the table the game's scripts actually hold.
+-- pred(t) -> true for tables to return. Falls back to require when getgc is missing.
+function Rob.LiveTables(pred, requirePath)
+	local out, seen = {}, {}
+	local gc = getgc or (debug and debug.getgc)
+	if gc then
+		local ok, list = pcall(gc, true)
+		if ok and type(list) == "table" then
+			for _, t in ipairs(list) do
+				if type(t) == "table" and not seen[t] then
+					local ok2, yes = pcall(pred, t)
+					if ok2 and yes then seen[t] = true; out[#out + 1] = t end
+				end
+			end
+		end
+	end
+	if requirePath then
+		local t = Rob.Module(requirePath)
+		if t and not seen[t] then
+			local ok2, yes = pcall(pred, t)
+			if ok2 and yes then out[#out + 1] = t end
+		end
+	end
+	return out
 end
 
 -- dotted path under ReplicatedStorage, cached while the instance lives

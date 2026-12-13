@@ -13,15 +13,11 @@ local saved = {} -- weapon table -> { field path -> original value }
 local cfg
 local applied = 0
 
+-- every live weapon table (the game's own copies, found on the heap; see Rob.LiveTables)
 local function weapons()
-	local C = Rob.Module("RobRushWeapons.Config")
-	local out = {}
-	if not C then return out end
-	local seen = {}
-	for _, w in pairs(C) do
-		if type(w) == "table" and type(w.rpm) == "number" and not seen[w] then seen[w] = true; out[#out + 1] = w end
-	end
-	return out
+	return Rob.LiveTables(function(t)
+		return type(rawget(t, "rpm")) == "number" and type(rawget(t, "mag")) == "number" and rawget(t, "mode") ~= nil
+	end)
 end
 
 local function remember(w, key, sub, value)
