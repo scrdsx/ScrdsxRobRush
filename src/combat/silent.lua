@@ -22,6 +22,7 @@ Silent.Parts = { "Head", "Torso", "Closest", "Random" }
 local GF, orig
 local current -- Pick result for this frame, read by the hook
 local circle, conn
+local lastPick = 0
 
 local function partFor(t)
 	if Silent.Part == "Random" then
@@ -70,7 +71,12 @@ local function frame()
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local on = Silent.Enabled
-	current = on and Pick.Best({ fov = Silent.FOV, part = Silent.Part == "Random" and "Closest" or Silent.Part, wallCheck = Silent.WallCheck, maxDist = Silent.MaxDist }) or nil
+	local now = os.clock()
+	if not on then current = nil
+	elseif now - lastPick >= 0.05 then -- 20 Hz is plenty for a shot target and keeps the raycasts cheap
+		lastPick = now
+		current = Pick.Best({ fov = Silent.FOV, part = Silent.Part == "Random" and "Closest" or Silent.Part, wallCheck = Silent.WallCheck, maxDist = Silent.MaxDist })
+	end
 	circle:Update(on and Silent.ShowFOV, Silent.FOV, Pick.Center(), current and Color3.fromRGB(120, 230, 160) or Silent.FovColor)
 	if not GF then Silent.Info = on and "hook not installed" or "off"
 	elseif on or Silent.NoSpread then

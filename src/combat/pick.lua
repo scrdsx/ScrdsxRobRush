@@ -35,7 +35,9 @@ local function screenDist(cam, part, c)
 	return (Vector2.new(sp.X, sp.Y) - c).Magnitude
 end
 
-local function consider(o, cam, c, from, origin, u)
+-- screen-space candidate only (no raycast): the wall check runs afterwards, nearest first, on at most WALL_TRIES units
+local WALL_TRIES = 3
+local function candidate(o, cam, c, origin, u)
 	local ch = u.model
 	local hrp = ch:FindFirstChild("HumanoidRootPart")
 	if not hrp or (hrp.Position - origin).Magnitude > o.maxDist then return nil end
@@ -49,7 +51,6 @@ local function consider(o, cam, c, from, origin, u)
 	else part, d = head, dh end
 	if not part or not d then return nil end
 	if not (o.lock == u) and d > o.fov then return nil end
-	if o.wallCheck and not ESP.CanSee(part, ch, from) then return nil end
 	return { u = u, head = head, torso = torso, part = part, d = d }
 end
 
@@ -61,17 +62,23 @@ function Pick.Best(o)
 	local myHrp = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
 	local origin = myHrp and myHrp.Position or from
 	if o.lock and Targets.Valid(o.lock) then
-		local r = consider(o, cam, c, from, origin, o.lock)
-		if r then return r end
+		local r = candidate(o, cam, c, origin, o.lock)
+		if r and (not o.wallCheck or ESP.CanSee(r.part, o.lock.model, from)) then return r end
 	end
-	local best
+	local list = {}
 	for _, u in ipairs(Units.List()) do
 		if Targets.Valid(u) then
-			local r = consider(o, cam, c, from, origin, u)
-			if r and (not best or r.d < best.d) then best = r end
+			local r = candidate(o, cam, c, origin, u)
+			if r then list[#list + 1] = r end
 		end
 	end
-	return best
+	if #list == 0 then return nil end
+	table.sort(list, function(x, y) return x.d < y.d end)
+	if not o.wallCheck then return list[1] end
+	for i = 1, math.min(#list, WALL_TRIES) do
+		if ESP.CanSee(list[i].part, list[i].u.model, from) then return list[i] end
+	end
+	return nil
 end
 
 -- a thin ring on its own ScreenGui. circle:Update(visible, radius, centre, colour)

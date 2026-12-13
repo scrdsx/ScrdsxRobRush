@@ -36,7 +36,7 @@ for _, name in ipairs({ "combat", "visuals", "loot" }) do
 end
 local configs = __import("tabs/configs")(ctx)
 
-local FEATURES = { "combat/aim", "combat/silent", "game/loot", "visuals/world", "visuals/esp", "combat/targets", "combat/units" }
+local FEATURES = { "combat/aim", "combat/silent", "game/loot", "visuals/world", "misc/hud", "visuals/esp", "combat/targets", "combat/units" }
 local function unload()
 	pcall(configs.save, true)
 	alive = false

@@ -42,9 +42,12 @@ local function wanted(prompt)
 	return g ~= nil and Loot.Groups[g] == true
 end
 
+-- RobRushScreens.fitHold: whenever a prompt's HoldDuration / RRHoldTime / RRSmash changes, the game sets HoldDuration back to
+-- (RRHoldTime or 0). So writing HoldDuration alone is undone at once; the attribute is what has to change (client side only).
 local function applyQuick(p)
 	local o = orig[p]
-	if not o then o = { hold = p.HoldDuration, los = p.RequiresLineOfSight, dist = p.MaxActivationDistance }; orig[p] = o end
+	if not o then o = { ht = p:GetAttribute("RRHoldTime"), los = p.RequiresLineOfSight, dist = p.MaxActivationDistance, hold = p.HoldDuration }; orig[p] = o end
+	p:SetAttribute("RRHoldTime", 0)
 	p.HoldDuration = 0
 	if Loot.NoSight then p.RequiresLineOfSight = false end
 	if Loot.ExtraRange > 0 then p.MaxActivationDistance = o.dist + Loot.ExtraRange end
@@ -52,7 +55,11 @@ end
 
 local function restoreAll()
 	for p, o in pairs(orig) do
-		pcall(function() p.HoldDuration = o.hold; p.RequiresLineOfSight = o.los; p.MaxActivationDistance = o.dist end)
+		pcall(function()
+			p:SetAttribute("RRHoldTime", o.ht) -- the game's fitHold then restores HoldDuration itself
+			p.RequiresLineOfSight = o.los; p.MaxActivationDistance = o.dist
+			if p.HoldDuration ~= o.hold and o.ht == nil then p.HoldDuration = o.hold end
+		end)
 	end
 	table.clear(orig)
 end

@@ -1,6 +1,7 @@
 -- Visuals tab: player ESP, loot ESP, store tags.
 local ESP = __import("visuals/esp")
 local World = __import("visuals/world")
+local Hud = __import("misc/hud")
 
 return function(ctx)
 	local win, safe = ctx.win, ctx.safe
@@ -49,6 +50,12 @@ return function(ctx)
 	mStore:Slider({ Name = "Max distance", Min = 100, Max = 6000, Step = 50, Default = World.StoreDist, Suffix = " st", Callback = function(v) World.StoreDist = v end })
 	mStore:ColorPicker({ Name = "Open colour", Default = World.OpenColor, Callback = function(c) World.OpenColor = c end })
 	mStore:ColorPicker({ Name = "Closed colour", Default = World.ClosedColor, Callback = function(c) World.ClosedColor = c end })
+
+	local mDoor = t:Module({ Name = "Door tags", Desc = "OPEN / CLOSED over nearby doors", Default = false, Callback = function(on) World.DoorsOn = on end })
+	mDoor:Slider({ Name = "Max distance", Min = 20, Max = 300, Step = 5, Default = World.DoorDist, Suffix = " st", Callback = function(v) World.DoorDist = v end })
+
+	t:Module({ Name = "Status card", Desc = "Role, aim state, loot counters", Default = false, Callback = function(on) Hud.SetEnabled(on) end })
+	safe("hud", Hud.Start)
 
 	t:Slider({ Name = "World text size", Min = 10, Max = 20, Step = 1, Default = World.TextSize, Suffix = " px", Callback = function(v) World.TextSize = v end })
 	local lWorld = t:Label({ Name = "World tags", Value = World.Status() })

@@ -12,7 +12,7 @@ return function(ctx)
 	end
 
 	local mQuick = t:Module({ Name = "Quick prompts", Desc = "Hold time 0 on the chosen prompts", Default = false, Callback = function(on) Loot.SetQuick(on) end })
-	mQuick:Label({ Name = "Note", Value = "client side; the server may still time the action" })
+	mQuick:Label({ Name = "Note", Value = "sets the prompt's RRHoldTime to 0 (the game re-fits HoldDuration from it)" })
 	mQuick:Toggle({ Name = "Ignore line of sight", Default = Loot.NoSight, Callback = function(v) Loot.NoSight = v end })
 	mQuick:Slider({ Name = "Extra reach", Min = 0, Max = 15, Step = 1, Default = Loot.ExtraRange, Suffix = " st", Callback = function(v) Loot.ExtraRange = v end })
 

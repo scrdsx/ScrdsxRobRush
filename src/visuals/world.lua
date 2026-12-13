@@ -14,6 +14,7 @@ local Pick = __import("combat/pick")
 local World = {
 	LootOn = false, LootDist = 250, ValuablesOnly = false, Pickups = true, Filter = "",
 	StoresOn = false, StoreDist = 3000,
+	DoorsOn = false, DoorDist = 70,
 	TextSize = 13,
 	LootColor = Color3.fromRGB(235, 238, 245), ValueColor = Color3.fromRGB(255, 205, 90), PickupColor = Color3.fromRGB(130, 220, 255),
 	OpenColor = Color3.fromRGB(110, 225, 150), ClosedColor = Color3.fromRGB(255, 120, 120), StoreColor = Color3.fromRGB(190, 196, 210),
@@ -95,11 +96,15 @@ local function label(i)
 	local l = pool[i]
 	if l then return l end
 	l = Instance.new("TextLabel")
-	l.AnchorPoint = Vector2.new(0.5, 0.5); l.BackgroundTransparency = 1; l.AutomaticSize = Enum.AutomaticSize.XY; l.Size = UDim2.fromOffset(0, 0)
-	l.Font = Enum.Font.BuilderSansBold; l.TextSize = World.TextSize; l.TextStrokeColor3 = Color3.new(0, 0, 0); l.TextStrokeTransparency = 0.35
-	l.RichText = false; l.Visible = false; l.ZIndex = 3; l.Parent = gui
-	pool[i] = l
-	return l
+	l.AnchorPoint = Vector2.new(0.5, 0.5); l.BackgroundColor3 = Color3.fromRGB(14, 15, 19); l.BackgroundTransparency = 0.22; l.BorderSizePixel = 0
+	l.AutomaticSize = Enum.AutomaticSize.XY; l.Size = UDim2.fromOffset(0, 0)
+	l.Font = Enum.Font.BuilderSansBold; l.TextSize = World.TextSize; l.RichText = false; l.Visible = false; l.ZIndex = 3; l.Parent = gui
+	Instance.new("UICorner", l).CornerRadius = UDim.new(0, 4)
+	local pad = Instance.new("UIPadding", l)
+	pad.PaddingLeft = UDim.new(0, 7); pad.PaddingRight = UDim.new(0, 7); pad.PaddingTop = UDim.new(0, 3); pad.PaddingBottom = UDim.new(0, 3)
+	local st = Instance.new("UIStroke"); st.Thickness = 1; st.Transparency = 0.45; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = l
+		pool[i] = { l = l, st = st }
+	return pool[i]
 end
 
 local function scan()
@@ -142,15 +147,24 @@ local function scan()
 		end
 	end
 
-	if lots then
+	if lots or World.DoorsOn then
 		for _, d in ipairs(CS:GetTagged("RRDoor")) do
-			local lot = lotOf(d, lots)
+			local isOpen = d:GetAttribute("RROpen") == true
+			local lot = lots and lotOf(d, lots)
 			if lot then
 				local s = stat(lot)
 				s.doors = s.doors + 1
-				if d:GetAttribute("RROpen") == true then s.open = s.open + 1 end
+				if isOpen then s.open = s.open + 1 end
+			end
+			if World.DoorsOn then
+				local pos = posOf(d)
+				if pos and (pos - me).Magnitude <= World.DoorDist then
+					out[#out + 1] = { pos = pos, base = isOpen and "DOOR open" or "DOOR closed", color = isOpen and World.OpenColor or World.ClosedColor }
+				end
 			end
 		end
+	end
+	if lots then
 		for _, lot in ipairs(lots:GetChildren()) do
 			local pos = lotCenter(lot, now)
 			if pos and (pos - me).Magnitude <= World.StoreDist then
@@ -180,21 +194,22 @@ local function render()
 		local sp, on = cam:WorldToViewportPoint(it.pos)
 		if on and sp.Z > 0 then
 			n = n + 1
-			local l = label(n)
+			local e = label(n)
+			local l = e.l
 			local d = (it.pos - cp).Magnitude
 			local dq = d < 100 and math.floor(d) or math.floor(d / 5) * 5
 			local text = it.base .. "  " .. dq .. "m"
 			if l.Text ~= text then l.Text = text end
-			if l.TextColor3 ~= it.color then l.TextColor3 = it.color end
+			if l.TextColor3 ~= it.color then l.TextColor3 = it.color; e.st.Color = it.color end
 			if l.TextSize ~= World.TextSize then l.TextSize = World.TextSize end
 			l.Position = UDim2.fromOffset(math.floor(sp.X + .5), math.floor(sp.Y + .5))
 			if not l.Visible then l.Visible = true end
 		end
 	end
-	for i = n + 1, #pool do if pool[i].Visible then pool[i].Visible = false end end
+	for i = n + 1, #pool do if pool[i].l.Visible then pool[i].l.Visible = false end end
 end
 
-local function anyOn() return World.LootOn or World.StoresOn end
+local function anyOn() return World.LootOn or World.StoresOn or World.DoorsOn end
 
 function World.Start()
 	if gui then return end
@@ -209,7 +224,7 @@ function World.Start()
 				local ok, err = pcall(scan)
 				if not ok and World.Info ~= "error" then World.Info = "error"; warn("[world] " .. tostring(err)) end
 			elseif #items > 0 then items = {} end
-			task.wait(0.33)
+			task.wait(0.75)
 		end
 	end)
 	conn = RunService.RenderStepped:Connect(function()
@@ -219,12 +234,12 @@ function World.Start()
 end
 
 function World.Status()
-	return ("%d labels | loot %s | stores %s"):format(#items, World.LootOn and "on" or "off", World.StoresOn and "on" or "off")
+	return ("%d labels | loot %s | stores %s | doors %s"):format(#items, World.LootOn and "on" or "off", World.StoresOn and "on" or "off", World.DoorsOn and "on" or "off")
 end
 
 function World.Destroy()
 	scanning = false
-	World.LootOn, World.StoresOn = false, false
+	World.LootOn, World.StoresOn, World.DoorsOn = false, false, false
 	if conn then pcall(function() conn:Disconnect() end); conn = nil end
 	if gui then pcall(function() gui:Destroy() end); gui = nil end
 	pool, items = {}, {}
