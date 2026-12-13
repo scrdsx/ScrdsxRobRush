@@ -1,97 +1,75 @@
--- Aimbot (hold a key: the camera or the mouse turns to the best enemy inside the FOV circle) and an optional triggerbot.
--- Rob Rush shoots along the camera CFrame (GunFeel.computeShot(cfg, hand, stance, camera.CFrame, aimed, filter)), so turning the camera is
--- what aims the gun. The game builds its own camera (shoulder / first person) at the Camera render priority; this binds one step after it.
---   Camera method  lerps workspace.CurrentCamera.CFrame toward the target. Speed is a rate per second (frame-rate independent): 30 = snap.
---   Mouse method   mousemoverel toward the target (needs the executor function); use it if the camera method gets overwritten by the game.
--- Triggerbot: clicks the left mouse button through VirtualInputManager (Roblox only, never reaches Windows) while an enemy is under the
--- crosshair. Click and release are paired; disabling it or losing the target never leaves the button held.
-local RunService = game:GetService("RunService")
-local UIS = game:GetService("UserInputService")
+-- Aimbot: while the aim key is held, turn toward the best enemy inside the FOV ring.
+-- Rob Rush fires along the camera CFrame (CombatClient -> GunFeel.computeShot(cfg, hand, stance, camera.CFrame, ...)), so turning the
+-- camera is what aims the gun. The game sets its own camera at RenderPriority.Camera; this runs right after it (Scheduler.camera).
+--   Camera method: rotates workspace.CurrentCamera toward the target.
+--   Mouse method:  mousemoverel (executor function); use it if the game's camera fights the Camera method.
+-- Smoothing is time-based: each frame closes 1 - e^(-smooth * dt) of the remaining angle, so the feel is the same at 60 and 240 fps.
+-- Smooth 30 = snap.
+local Features = __import("core/features")
+local Scheduler = __import("core/scheduler")
+local Keys = __import("core/keys")
+local State = __import("core/state")
 local Pick = __import("combat/pick")
+local Overlay = __import("ui/overlay")
 
-local Aim = {
-	Enabled = false, Key = "Right mouse", Part = "Head", FOV = 160, Speed = 16, Method = "Camera", WallCheck = true, Sticky = true, MaxDist = 600,
-	ShowFOV = true, FovColor = Color3.fromRGB(245, 190, 70),
-	Trigger = false, TriggerFOV = 14, FireRate = 10,
-	Target = nil, Info = "off", MenuOpen = function() return false end,
-}
-Aim.Keys = { "Right mouse", "Left mouse", "Left Alt", "Left Ctrl", "E", "Q", "C", "X", "Always" }
-Aim.Parts = { "Head", "Torso", "Closest" }
-Aim.Methods = { "Camera", "Mouse" }
-
-local BIND = "ScrdsxRobRushAim"
-local circle, bound, trigThread, vim
+local ring
 local locked
 
-local function keyDown()
-	local k = Aim.Key
-	if k == "Always" then return true end
-	if k == "Right mouse" then return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end
-	if k == "Left mouse" then return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) end
-	if k == "Left Alt" then return UIS:IsKeyDown(Enum.KeyCode.LeftAlt) end
-	if k == "Left Ctrl" then return UIS:IsKeyDown(Enum.KeyCode.LeftControl) end
-	local kc = Enum.KeyCode[k]
-	return kc and UIS:IsKeyDown(kc) or false
+local function idle()
+	locked = nil
+	State.aimTarget = nil
 end
 
-local function step(dt)
-	local cam = workspace.CurrentCamera
-	if not (cam and circle) then return end
-	local c = Pick.Center()
-	local active = Aim.Enabled and keyDown() and not Aim.MenuOpen() and not UIS:GetFocusedTextBox()
-	circle:Update(Aim.Enabled and Aim.ShowFOV, Aim.FOV, c, locked and Color3.fromRGB(120, 230, 160) or Aim.FovColor)
-	if not active then locked, Aim.Target = nil, nil; Aim.Info = Aim.Enabled and "idle (hold " .. Aim.Key .. ")" or "off"; return end
-	local t = Pick.Best({ fov = Aim.FOV, part = Aim.Part, wallCheck = Aim.WallCheck, maxDist = Aim.MaxDist, lock = Aim.Sticky and locked or nil })
-	if not t then locked, Aim.Target = nil, nil; Aim.Info = "no target"; return end
-	locked, Aim.Target = t.u, t
-	local pos = t.part.Position
-	local alpha = Aim.Speed >= 30 and 1 or (1 - math.exp(-Aim.Speed * dt))
-	if Aim.Method == "Mouse" and mousemoverel then
-		local sp = cam:WorldToViewportPoint(pos)
-		mousemoverel((sp.X - c.X) * alpha, (sp.Y - c.Y) * alpha)
-	else
-		cam.CFrame = cam.CFrame:Lerp(CFrame.lookAt(cam.CFrame.Position, pos), alpha)
-	end
-	Aim.Info = "locked on " .. t.u.name
-end
-
--- TRIGGERBOT -----------------------------------------------------------------------------------------------------------------------
-local function click()
-	vim = vim or game:GetService("VirtualInputManager")
-	local c = Pick.Center()
-	pcall(function() vim:SendMouseButtonEvent(c.X, c.Y, 0, true, game, 0) end)
-	task.delay(0.03, function() pcall(function() vim:SendMouseButtonEvent(c.X, c.Y, 0, false, game, 0) end) end)
-end
-
-local function startTrigger()
-	if trigThread then return end
-	trigThread = task.spawn(function()
-		while true do
-			task.wait(1 / math.clamp(Aim.FireRate, 1, 30))
-			if Aim.Trigger and not Aim.MenuOpen() and not UIS:GetFocusedTextBox() then
-				local t = Pick.Best({ fov = Aim.TriggerFOV, part = "Closest", wallCheck = true, maxDist = Aim.MaxDist })
-				if t then click() end
+local spec = Features.add({
+	id = "aim", page = "combat", section = "Aim", name = "Aimbot",
+	desc = "Hold a key to lock onto the closest enemy",
+	long = "Hold the aim key and the camera turns onto the enemy closest to your crosshair inside the ring. Only targets that pass the Targets filter.",
+	keywords = "aimlock lock camlock",
+	settings = {
+		{ key = "key", type = "keybind", name = "Aim key", default = "MouseButton2" },
+		{ key = "part", type = "choice", name = "Aim at", options = { "Head", "Torso", "Closest" }, default = "Head" },
+		{ key = "fov", type = "slider", name = "FOV radius", min = 20, max = 600, step = 5, suffix = " px", default = 160 },
+		{ key = "smooth", type = "slider", name = "Speed (30 = snap)", min = 1, max = 30, step = 1, default = 14 },
+		{ key = "method", type = "choice", name = "Method", options = { "Camera", "Mouse" }, default = "Camera" },
+		{ key = "wallCheck", type = "toggle", name = "Visible targets only", default = true },
+		{ key = "sticky", type = "toggle", name = "Stay on target", default = true },
+		{ key = "useMouse", type = "toggle", name = "Measure from the mouse (free cursor)", default = false },
+		{ key = "showFov", type = "toggle", name = "Show FOV ring", default = true },
+		{ key = "fovColor", type = "color", name = "Ring colour", default = Color3.fromRGB(245, 190, 70) },
+	},
+	status = function(cfg)
+		if not cfg.enabled then return "" end
+		local t = State.aimTarget
+		return t and ("on " .. t.u.name) or ("hold " .. Keys.label(cfg.key))
+	end,
+	start = function(cfg)
+		ring = Overlay.ring(1)
+		Scheduler.render("aim.ring", function()
+			ring.update(cfg.enabled and cfg.showFov, cfg.fov, Overlay.aimCenter(cfg.useMouse), locked and Color3.fromRGB(120, 230, 160) or cfg.fovColor)
+		end)
+		Scheduler.camera("aim", function(dt)
+			if not (cfg.enabled and Keys.isDown(cfg.key)) or State.menuOpen or Keys.typing() then idle(); return end
+			local cam = workspace.CurrentCamera
+			local t = Pick.best({ fov = cfg.fov, part = cfg.part, wallCheck = cfg.wallCheck, lock = cfg.sticky and locked or nil, useMouse = cfg.useMouse })
+			if not t then idle(); return end
+			locked, State.aimTarget = t.u, t
+			local pos = t.part.Position
+			local alpha = cfg.smooth >= 30 and 1 or (1 - math.exp(-cfg.smooth * dt))
+			if cfg.method == "Mouse" and mousemoverel then
+				local sp = cam:WorldToViewportPoint(pos)
+				local c = Overlay.aimCenter(cfg.useMouse)
+				mousemoverel((sp.X - c.X) * alpha, (sp.Y - c.Y) * alpha)
+			else
+				local cf = cam.CFrame
+				cam.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, pos), alpha)
 			end
-		end
-	end)
-end
+		end)
+	end,
+	onToggle = function(on) if not on then idle() end end,
+	stop = function()
+		idle()
+		if ring then ring.destroy(); ring = nil end
+	end,
+})
 
-function Aim.Start()
-	if bound then return end
-	circle = Pick.NewCircle(3)
-	bound = true
-	RunService:BindToRenderStep(BIND, Enum.RenderPriority.Camera.Value + 1, function(dt)
-		local ok, err = pcall(step, dt)
-		if not ok and Aim.Info ~= "error" then Aim.Info = "error"; warn("[aim] " .. tostring(err)) end
-	end)
-	startTrigger()
-end
-
-function Aim.Destroy()
-	Aim.Enabled, Aim.Trigger = false, false
-	if bound then pcall(function() RunService:UnbindFromRenderStep(BIND) end); bound = nil end
-	if trigThread then pcall(task.cancel, trigThread); trigThread = nil end
-	if circle then circle:Destroy(); circle = nil end
-end
-
-return Aim
+return spec

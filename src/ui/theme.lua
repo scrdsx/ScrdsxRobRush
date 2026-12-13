@@ -1,78 +1,89 @@
--- UI theme: the colour tokens every part of the window is drawn with, and the maths that turns two picked colours (accent, background)
--- into a whole palette. ui/window.lua applies a palette (every bound colour is recomputed).
-local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-local function pickFont(n, fb) local ok, f = pcall(function() return Enum.Font[n] end); return (ok and f) or fb end
-local T = {
-	-- Rob Rush "Heist": warm graphite surfaces, crisp hairlines, a cash-gold accent. Flat (no glow, no wash).
-	bg = Color3.fromRGB(13, 12, 11),
-	side = Color3.fromRGB(17, 16, 14),
-	panel = Color3.fromRGB(22, 20, 18),
-	elem = Color3.fromRGB(31, 28, 25),
-	hover = Color3.fromRGB(40, 36, 32),
-	stroke = Color3.fromRGB(39, 35, 31),
-	text = Color3.fromRGB(240, 236, 228),
-	sub = Color3.fromRGB(168, 160, 148),
-	dim = Color3.fromRGB(112, 105, 95),
-	accent = Color3.fromRGB(245, 190, 70),
-	accentDim = Color3.fromRGB(52, 42, 20),
-	off = Color3.fromRGB(60, 55, 49),
-	chip = Color3.fromRGB(255, 226, 160),
-	gradA = Color3.fromRGB(230, 160, 40),
-	gradB = Color3.fromRGB(255, 214, 120),
-	strokeOn = Color3.fromRGB(128, 98, 40),
-	font = pickFont("BuilderSansMedium", Enum.Font.Gotham),
-	bold = pickFont("BuilderSansBold", Enum.Font.GothamBold),
-	semi = pickFont("BuilderSansBold", Enum.Font.GothamBold),
-	-- corner radii (v7 is sharper than Mocha)
-	rWin = 10, rCard = 8, rRow = 6, rCtl = 5,
+-- Colour tokens + presets. Every themed property is registered with Theme.bind(instance, property, token), so switching preset or
+-- accent re-colours the whole UI in one pass (weak table: destroyed instances drop out by themselves).
+local Theme = {}
+
+local function pickFont(name, fallback)
+	local ok, f = pcall(function() return Enum.Font[name] end)
+	return (ok and f) or fallback
+end
+Theme.font = pickFont("BuilderSansMedium", Enum.Font.Gotham)
+Theme.semi = pickFont("BuilderSansBold", Enum.Font.GothamMedium)
+Theme.bold = pickFont("BuilderSansExtraBold", Enum.Font.GothamBold)
+Theme.mono = pickFont("RobotoMono", Enum.Font.Code)
+
+-- surfaces are shared; presets only bring their own background tint and accent
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+Theme.PRESETS = {
+	{ name = "Heist", accent = rgb(245, 190, 70), bg = rgb(12, 11, 10) },
+	{ name = "Ice", accent = rgb(110, 160, 255), bg = rgb(10, 11, 14) },
+	{ name = "Mint", accent = rgb(80, 220, 160), bg = rgb(9, 12, 11) },
+	{ name = "Crimson", accent = rgb(255, 86, 102), bg = rgb(13, 10, 11) },
+	{ name = "Violet", accent = rgb(168, 128, 255), bg = rgb(11, 10, 14) },
+	{ name = "Mono", accent = rgb(236, 236, 236), bg = rgb(10, 10, 10) },
 }
+Theme.PRESET_NAMES = {}
+for i, p in ipairs(Theme.PRESETS) do Theme.PRESET_NAMES[i] = p.name end
 
-local Theme = { T = T }
-local PALETTE_KEYS = { "accent", "accentDim", "chip", "gradA", "gradB", "strokeOn", "bg", "side", "panel", "elem", "hover", "stroke", "off", "dim" }
-local function lift(c, d) return Color3.fromRGB(math.clamp(c.R * 255 + d, 0, 255), math.clamp(c.G * 255 + d, 0, 255), math.clamp(c.B * 255 + d, 0, 255)) end
-local DEFAULT_P = {}
-for _, k in ipairs(PALETTE_KEYS) do DEFAULT_P[k] = T[k] end
-local curP = {}
-for k, v in pairs(DEFAULT_P) do curP[k] = v end
+local function lift(c, d)
+	return rgb(math.clamp(c.R * 255 + d, 0, 255), math.clamp(c.G * 255 + d, 0, 255), math.clamp(c.B * 255 + d, 0, 255))
+end
 
--- every colour of the theme derived from two picked colours
-function Theme.Palette(accent, bg)
-	if not accent and not bg then return DEFAULT_P end
-	accent, bg = accent or DEFAULT_P.accent, bg or DEFAULT_P.bg
+-- the full palette from a background and an accent
+function Theme.build(bg, accent)
+	local white = rgb(255, 255, 255)
 	return {
-		accent = accent, accentDim = bg:Lerp(accent, .16), chip = accent:Lerp(WHITE, .45), gradA = accent:Lerp(BLACK, .15),
-		gradB = accent:Lerp(WHITE, .3), strokeOn = bg:Lerp(accent, .42),
-		bg = bg, side = lift(bg, 4), panel = lift(bg, 8), elem = lift(bg, 16), hover = lift(bg, 24), stroke = lift(bg, 22), off = lift(bg, 40), dim = lift(bg, 84),
+		bg = bg,                         -- window body
+		rail = lift(bg, 3),              -- icon rail
+		panel = lift(bg, 6),             -- drawer, cards
+		row = lift(bg, 9),               -- list rows
+		hover = lift(bg, 15),
+		elem = lift(bg, 18),             -- inputs, tracks
+		stroke = lift(bg, 22),
+		strokeHi = lift(bg, 40),
+		text = rgb(238, 236, 232),
+		sub = rgb(160, 156, 150),
+		dim = rgb(104, 101, 96),
+		accent = accent,
+		accentText = accent:Lerp(white, 0.25),
+		accentSoft = bg:Lerp(accent, 0.16),
+		accentLine = bg:Lerp(accent, 0.45),
+		onAccent = (accent.R * 0.299 + accent.G * 0.587 + accent.B * 0.114) > 0.6 and rgb(18, 16, 12) or white,
+		good = rgb(110, 214, 150),
+		warn = rgb(240, 186, 90),
+		bad = rgb(236, 96, 104),
+		shadow = rgb(0, 0, 0),
 	}
 end
 
-local function ckey(c) return math.floor(c.R * 255 + .5) .. "," .. math.floor(c.G * 255 + .5) .. "," .. math.floor(c.B * 255 + .5) end
+Theme.c = Theme.build(Theme.PRESETS[1].bg, Theme.PRESETS[1].accent)
 
--- recolour everything under root whose colour is a key of map (key -> new Color3); used for the HUD pieces outside the window
-function Theme.Remap(root, map)
-	local function fix(c) return map[ckey(c)] end
-	local function visit(o)
-		pcall(function()
-			if o:IsA("GuiObject") then
-				local n = fix(o.BackgroundColor3); if n then o.BackgroundColor3 = n end
-				if o:IsA("ImageLabel") or o:IsA("ImageButton") then local ic = fix(o.ImageColor3); if ic then o.ImageColor3 = ic end end
-				if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then local t = fix(o.TextColor3); if t then o.TextColor3 = t end end
-			elseif o:IsA("UIStroke") then
-				local n = fix(o.Color); if n then o.Color = n end
-			end
-		end)
-	end
-	visit(root)
-	for _, o in ipairs(root:GetDescendants()) do visit(o) end
+local bound = setmetatable({}, { __mode = "k" }) -- instance -> { prop = token }
+local hooks = {}
+
+function Theme.bind(inst, prop, token)
+	local t = bound[inst]
+	if not t then t = {}; bound[inst] = t end
+	t[prop] = token
+	inst[prop] = Theme.c[token]
+	return inst
 end
 
-function Theme.PaletteMap(old, new_)
-	local map = {}
-	for _, k in ipairs(PALETTE_KEYS) do
-		if old[k] and new_[k] and ckey(old[k]) ~= ckey(new_[k]) then map[ckey(old[k])] = new_[k] end
+-- functions that redraw state-dependent colours (switch on/off etc.) after a palette change
+function Theme.onChange(fn) hooks[#hooks + 1] = fn end
+
+function Theme.apply(bg, accent)
+	Theme.c = Theme.build(bg, accent)
+	for inst, props in pairs(bound) do
+		for prop, token in pairs(props) do
+			pcall(function() inst[prop] = Theme.c[token] end)
+		end
 	end
-	return map
+	for _, fn in ipairs(hooks) do pcall(fn) end
 end
 
-Theme.KEYS, Theme.cur = PALETTE_KEYS, curP
+function Theme.preset(name)
+	for _, p in ipairs(Theme.PRESETS) do if p.name == name then return p end end
+	return Theme.PRESETS[1]
+end
+
 return Theme

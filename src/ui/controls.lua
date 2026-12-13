@@ -1,324 +1,383 @@
--- UI controls: Section, Label, Button, TextBox, Choice (dropdown), Toggle, Slider, Keybind. Each works on a page (a rounded card of
--- its own) and inside a module card (a flat line). Module cards are in ui/module.lua, the colour picker in ui/colorpicker.lua.
-local UIS = game:GetService("UserInputService")
-local Sfx = __import("core/sfx")
-local B = __import("ui/base")
-local T = B.T
-local tween, new, corner, pad, bind, mkStroke, text, makeSwitch = B.tween, B.new, B.corner, B.pad, B.bind, B.mkStroke, B.text, B.makeSwitch
-local row, rowLabel, register = B.row, B.rowLabel, B.register
-local WHITE, BLACK = B.WHITE, B.BLACK
+-- Setting controls for the settings drawer. Controls.build(parent, spec, section, ctx) makes one control bound to Config[section][spec.key]:
+--   toggle   { key, type = "toggle", name }
+--   slider   { key, type = "slider", name, min, max, step, suffix }
+--   choice   { key, type = "choice", name, options = {..} or function() return {..} end }
+--   keybind  { key, type = "keybind", name }
+--   color    { key, type = "color", name }
+--   text     { key, type = "text", name, placeholder }
+--   chips    { type = "chips", name, keys = { {key, label}, .. } }   (a row of on/off pills)
+--   button   { type = "button", name, run = function(cfg, ctx) end, danger }
+--   info     { type = "info", name, get = function(cfg) return "text" end }   (refreshed while the drawer shows it)
+--   header   { type = "header", name }
+-- Every control follows Config changes made elsewhere (profile load, hotkeys), so the UI never shows a stale value.
+local U = __import("core/util")
+local Config = __import("core/config")
+local Keys = __import("core/keys")
+local Theme = __import("ui/theme")
 
-local M = {}
+local new, corner, tween = U.new, U.corner, U.tween
+local Controls = {}
 
-function M:Section(o)
-	local name = type(o) == "table" and o.Name or tostring(o)
-	local win = self.win
-	if self.inModule then
-		local f = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Parent = self.page })
-		local l = text(win, name:upper(), 10, "dim", T.bold); l.Position = UDim2.fromOffset(10, 0); l.Size = UDim2.new(1, -20, 1, -4); l.TextWrapped = false; l.TextYAlignment = Enum.TextYAlignment.Bottom; l.Parent = f
-		return { frame = f, Section = {} }
-	end
-	local f = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Parent = self.page })
-	self.grid = nil
-	local l = text(win, name:upper(), 11, "dim", T.bold); l.Position = UDim2.fromOffset(4, 6); l.Size = UDim2.new(1, -70, 1, -6); l.TextWrapped = false; l.TextYAlignment = Enum.TextYAlignment.Bottom; l.Parent = f
-	local chev = text(win, "", 11, "dim", T.bold, Enum.TextXAlignment.Right); chev.AnchorPoint = Vector2.new(1, 1); chev.Position = UDim2.new(1, -4, 1, 0); chev.Size = UDim2.fromOffset(60, 16); chev.TextWrapped = false; chev.Parent = f
-	local sec = { rows = {}, collapsed = type(o) == "table" and o.Collapsed == true }
-	local function refreshHead() chev.Text = sec.collapsed and (#sec.rows .. " hidden  ›") or "" end
-	sec.count = refreshHead
-	local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Parent = f })
-	hit.MouseEnter:Connect(function() tween(l, .12, { TextColor3 = T.text }) end)
-	hit.MouseLeave:Connect(function() tween(l, .12, { TextColor3 = T.dim }) end)
-	hit.MouseButton1Click:Connect(function()
-		sec.collapsed = not sec.collapsed
-		for _, r in ipairs(sec.rows) do r.Visible = not sec.collapsed end
-		refreshHead()
-	end)
-	self.curSection = sec
-	table.insert(win.sections, sec)
-	table.insert(win.rows, { frame = f, name = "\0", tab = self.realTab or self })
-	return { frame = f, Section = sec }
+local function label(parent, text, size, token, font, align)
+	local l = new("TextLabel", {
+		BackgroundTransparency = 1, Text = text or "", TextSize = size or 13, Font = font or Theme.font,
+		TextXAlignment = align or Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = parent,
+	})
+	Theme.bind(l, "TextColor3", token or "text")
+	return l
+end
+Controls.label = label
+
+local function row(parent, h)
+	return new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, h), Parent = parent })
 end
 
-function M:Label(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 42)
-	local n = text(win, o.Name, 13, "sub"); n.Position = UDim2.fromOffset(compact and 10 or 16, compact and 9 or 12); n.Size = UDim2.new(.5, -16, 0, 0); n.AutomaticSize = Enum.AutomaticSize.Y; n.Parent = f
-	pad(0, 0, 0, compact and 9 or 12).Parent = n
-	local v = text(win, tostring(o.Value or "-"), 13, "text", T.semi, Enum.TextXAlignment.Right)
-	v.Position = UDim2.new(.5, 0, 0, compact and 9 or 12); v.Size = UDim2.new(.5, compact and -10 or -16, 0, 0); v.AutomaticSize = Enum.AutomaticSize.Y; v.Parent = f
-	return { Set = function(_, x) local s = tostring(x); if v.Text ~= s then v.Text = s end end, frame = f }
+local function hoverable(btn, idle, hot)
+	btn.MouseEnter:Connect(function() tween(btn, 0.12, { BackgroundColor3 = Theme.c[hot] }) end)
+	btn.MouseLeave:Connect(function() tween(btn, 0.12, { BackgroundColor3 = Theme.c[idle] }) end)
 end
 
-function M:Button(o)
-	local win = self.win
-	local b, t
-	if self.inModule then
-		b = new("TextButton", { Size = UDim2.new(1, 0, 0, 32), BorderSizePixel = 0, AutoButtonColor = false, Text = "", Parent = self.page }, { corner(T.rCtl) })
-		bind(win, b, "BackgroundColor3", "elem")
-		t = text(win, o.Name, 13, "text", T.semi, Enum.TextXAlignment.Center); t.Size = UDim2.new(1, -16, 1, 0); t.Position = UDim2.fromOffset(8, 0); t.TextWrapped = false; t.TextTruncate = Enum.TextTruncate.AtEnd; t.Parent = b
-	else
-		self.grid = nil
-		b = new("TextButton", { Size = UDim2.fromOffset(0, 34), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0, AutoButtonColor = false, Text = "", Parent = self.page }, { corner(T.rCtl), pad(16, 16, 0, 0) })
-		bind(win, b, "BackgroundColor3", "elem")
-		mkStroke(win, "stroke", 0).Parent = b
-		t = text(win, o.Name, 13, "text", T.semi, Enum.TextXAlignment.Center); t.Size = UDim2.fromOffset(0, 34); t.AutomaticSize = Enum.AutomaticSize.X; t.TextWrapped = false; t.Parent = b
-	end
-	if o.Order then b.LayoutOrder = o.Order end
-	b.MouseEnter:Connect(function() tween(b, .12, { BackgroundColor3 = T.hover }) end)
-	b.MouseLeave:Connect(function() tween(b, .15, { BackgroundColor3 = T.elem }) end)
-	b.MouseButton1Click:Connect(function()
-		Sfx.Play("click")
-		b.BackgroundColor3 = T.strokeOn; tween(b, .3, { BackgroundColor3 = T.hover })
-		if o.Callback then task.spawn(o.Callback) end
-	end)
-	if not self.inModule then
-		table.insert(win.rows, { frame = b, name = o.Name:lower(), tab = self.realTab or self })
-		local cs = self.curSection
-		if cs then
-			table.insert(cs.rows, b)
-			if cs.collapsed then b.Visible = false end
-			if cs.count then cs.count() end
-		end
-	end
-	return {
-		frame = b,
-		SetText = function(_, s) t.Text = s end,
-		Destroy = function()
-			for i, r in ipairs(win.rows) do if r.frame == b then table.remove(win.rows, i); break end end
-			b:Destroy()
-		end,
-	}
-end
-
-function M:TextBox(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 48)
-	rowLabel(win, f, o.Name, 150, compact)
-	local bg = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, compact and -6 or -12, 0, compact and 4 or 9), Size = UDim2.fromOffset(140, 28), BorderSizePixel = 0, Parent = f }, { corner(T.rCtl) })
-	bind(win, bg, "BackgroundColor3", compact and "hover" or "elem")
-	local st = mkStroke(win, "stroke", 0); st.Parent = bg
-	local box = new("TextBox", { BackgroundTransparency = 1, Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(10, 0), Text = o.Default or "", PlaceholderText = o.Placeholder or "",
-		Font = T.font, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ClipsDescendants = true, Parent = bg })
-	bind(win, box, "TextColor3", "text"); bind(win, box, "PlaceholderColor3", "dim")
-	box.Focused:Connect(function() tween(st, .12, { Color = T.accent }) end)
-	box.FocusLost:Connect(function()
-		tween(st, .15, { Color = T.stroke })
-		if o.Callback then task.spawn(o.Callback, box.Text) end
-	end)
-	local obj = { frame = f }
-	function obj:Get() return box.Text end
-	function obj:Set(t, silent) box.Text = tostring(t); if not silent and o.Callback then task.spawn(o.Callback, box.Text) end end
-	register(self, o, "text", obj)
-	return obj
-end
-
--- Choice: a dropdown. Click opens the list; right-click steps back one option. Saved with the config.
-function M:Choice(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 48)
-	rowLabel(win, f, o.Name, 160, compact)
-	local opts_ = o.Options
-	local idx = 1
-	for i, v in ipairs(opts_) do if v == o.Default then idx = i end end
-	local btn = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, compact and -6 or -12, 0, compact and 4 or 9), Size = UDim2.fromOffset(150, 28), BorderSizePixel = 0, AutoButtonColor = false, Text = "", Parent = f }, { corner(T.rCtl) })
-	bind(win, btn, "BackgroundColor3", compact and "hover" or "elem")
-	local bst = mkStroke(win, "stroke", 0); bst.Parent = btn
-	local txt = text(win, "", 12, "text", T.semi); txt.Size = UDim2.new(1, -34, 1, 0); txt.Position = UDim2.fromOffset(10, 0); txt.TextWrapped = false; txt.TextTruncate = Enum.TextTruncate.AtEnd; txt.Parent = btn
-	local arrow = text(win, "▾", 12, "sub", T.bold, Enum.TextXAlignment.Center); arrow.AnchorPoint = Vector2.new(1, 0); arrow.Position = UDim2.new(1, -4, 0, 0); arrow.Size = UDim2.fromOffset(22, 28); arrow.TextWrapped = false; arrow.Parent = btn
-	local obj = { frame = f }
-	local function show() txt.Text = tostring(opts_[idx]) end
-	local function pickIdx(i, silent)
-		idx = i
-		show()
-		if not silent then
-			Sfx.Play("click", .5)
-			if o.Callback then task.spawn(o.Callback, opts_[idx]) end
-		end
-	end
-	function obj:Get() return opts_[idx] end
-	function obj:Set(v, silent) for i, x in ipairs(opts_) do if x == v then pickIdx(i, silent); return end end end
-
-	local function openList()
-		win:_closePopup()
-		local ov = win.overlay
-		local catcher = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 50, Parent = ov })
-		local itemH = 28
-		local hgt = math.min(#opts_ * itemH + 8, 260)
-		local ap, as = btn.AbsolutePosition, btn.AbsoluteSize
-		local vs = win.gui.AbsoluteSize
-		local wdt = math.max(as.X, 170)
-		local y = ap.Y + as.Y + 4
-		if y + hgt > vs.Y - 8 then y = ap.Y - hgt - 4 end
-		local list = new("ScrollingFrame", { Position = UDim2.fromOffset(math.clamp(ap.X + as.X - wdt, 8, vs.X - wdt - 8), y), Size = UDim2.fromOffset(wdt, hgt), BorderSizePixel = 0,
-			BackgroundColor3 = T.panel, ScrollBarImageColor3 = T.off, ScrollBarThickness = 2, CanvasSize = UDim2.fromOffset(0, #opts_ * itemH + 8), ZIndex = 51, Parent = ov }, { corner(T.rCtl), pad(4, 4, 4, 4) })
-		new("UIStroke", { Color = T.stroke, Thickness = 1, Parent = list })
-		new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
-		for i, v in ipairs(opts_) do
-			local cur = i == idx
-			local it = new("TextButton", { Size = UDim2.new(1, 0, 0, itemH), BackgroundColor3 = T.accentDim, BackgroundTransparency = cur and 0 or 1, BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = i, ZIndex = 52, Parent = list }, { corner(6) })
-			local il = new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -30, 1, 0), Text = tostring(v), TextSize = 12, Font = cur and T.semi or T.font,
-				TextColor3 = cur and T.text or T.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 53, Parent = it })
-			if cur then
-				new("TextLabel", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 0), Size = UDim2.fromOffset(22, itemH), Text = "✓", TextSize = 12, Font = T.bold, TextColor3 = T.accent, ZIndex = 53, Parent = it })
-			end
-			it.MouseEnter:Connect(function() if not cur then it.BackgroundColor3 = T.hover; it.BackgroundTransparency = 0 end; il.TextColor3 = T.text end)
-			it.MouseLeave:Connect(function() if not cur then it.BackgroundTransparency = 1; il.TextColor3 = T.sub end end)
-			it.MouseButton1Click:Connect(function() win:_closePopup(); pickIdx(i) end)
-		end
-		list.CanvasPosition = Vector2.new(0, math.max(0, (idx - 4) * itemH))
-		tween(arrow, .15, { Rotation = 180 })
-		tween(bst, .12, { Color = T.accent })
-		catcher.MouseButton1Click:Connect(function() win:_closePopup() end)
-		catcher.MouseButton2Click:Connect(function() win:_closePopup() end)
-		win.openPopup = function()
-			pcall(function() catcher:Destroy(); list:Destroy() end)
-			tween(arrow, .15, { Rotation = 0 }); tween(bst, .15, { Color = T.stroke })
-		end
-	end
-	btn.MouseButton1Click:Connect(function() Sfx.Play("click", .4); openList() end)
-	btn.MouseButton2Click:Connect(function() pickIdx((idx - 2) % #opts_ + 1) end)
-	btn.MouseEnter:Connect(function() tween(btn, .12, { BackgroundColor3 = T.hover:Lerp(T.text, .04) }) end)
-	btn.MouseLeave:Connect(function() tween(btn, .15, { BackgroundColor3 = compact and T.hover or T.elem }) end)
-	show()
-	register(self, o, "choice", obj)
-	return obj
-end
-
-function M:Toggle(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 48)
-	local lbl = rowLabel(win, f, o.Name, 50, compact)
-	local state = false
-	local sw, setSwitch = makeSwitch(win, f, Vector2.new(1, 0), UDim2.new(1, compact and -10 or -16, 0, compact and 9 or 14), function() return state end)
-	local obj = {}
-	local function apply(v, silent)
-		state = v
-		setSwitch(v, not silent)
-		if compact then tween(lbl, .15, { TextColor3 = v and T.text or T.sub }) end
-		if not silent then
-			Sfx.Play(v and "on" or "off")
-			if o.Callback then task.spawn(o.Callback, v) end
-		end
-	end
-	function obj:Set(v, silent) apply(v, silent) end
-	function obj:Get() return state end
-	local hit = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Parent = f })
-	hit.MouseButton1Click:Connect(function() apply(not state) end)
-	apply(o.Default == true, true)
-	if compact then bind(win, lbl, "TextColor3", function() return state and T.text or T.sub end) end
-	obj.frame, obj.hit = f, hit
-	register(self, o, "toggle", obj)
-	return obj
-end
-
--- SLIDER ----------------------------------------------------------------------------------------------------------------------
-function M:Slider(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 58)
-	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = f })
-	if compact then pad(10, 10, 8, 10).Parent = f else pad(16, 16, 12, 14).Parent = f end
-	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1, Parent = f })
-	local n = text(win, o.Name, 13, compact and "sub" or "text"); n.Size = UDim2.new(1, -74, 0, 0); n.AutomaticSize = Enum.AutomaticSize.Y; n.Parent = head
-	new("UISizeConstraint", { MinSize = Vector2.new(0, 18), Parent = n })
-	local valBg = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = head })
-	local val = text(win, "", 12, "accent", T.bold, Enum.TextXAlignment.Right); val.Size = UDim2.fromOffset(0, 18); val.AutomaticSize = Enum.AutomaticSize.X; val.TextWrapped = false; val.Parent = valBg
-	local zone = new("Frame", { Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, LayoutOrder = 2, Parent = f })
-	local track = new("Frame", { AnchorPoint = Vector2.new(0, .5), Position = UDim2.fromScale(0, .5), Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, Parent = zone }, { corner(2) })
-	bind(win, track, "BackgroundColor3", "off")
-	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, Parent = track }, { corner(2) })
-	bind(win, fill, "BackgroundColor3", "accent")
-	-- v7 knob: a small upright bar in the accent colour with a dark ring
-	local knob = new("Frame", { AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(0, .5), Size = UDim2.fromOffset(6, 14), BorderSizePixel = 0, ZIndex = 2, Parent = track }, { corner(2) })
-	bind(win, knob, "BackgroundColor3", "text")
-	local kst = new("UIStroke", { Thickness = 2, Parent = knob })
-	bind(win, kst, "Color", "bg")
-	local min, max, step = o.Min, o.Max, o.Step or 1
-	local value
-	local obj = {}
-	local function fmt(v)
-		local s
-		if step < 1 then
-			local dec = step < 0.1 and 2 or 1
-			s = string.format("%." .. dec .. "f", v)
+-- SWITCH (also used by the feature rows) --------------------------------------------------------------------------------------------
+function Controls.switch(parent, pos, anchor)
+	local track = new("TextButton", { Size = UDim2.fromOffset(34, 20), Position = pos, AnchorPoint = anchor or Vector2.zero, AutoButtonColor = false,
+		Text = "", BorderSizePixel = 0, Parent = parent }, { corner(10) })
+	local knob = new("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(3, 3), BorderSizePixel = 0, Parent = track }, { corner(7) })
+	local on = false
+	local sw = { button = track }
+	local function paint(animate)
+		local tc = on and Theme.c.accent or Theme.c.elem
+		local kc = on and Theme.c.onAccent or Theme.c.sub
+		local kp = on and UDim2.fromOffset(17, 3) or UDim2.fromOffset(3, 3)
+		if animate then
+			tween(track, 0.16, { BackgroundColor3 = tc }); tween(knob, 0.16, { BackgroundColor3 = kc, Position = kp })
 		else
-			s = tostring(math.floor(v + 0.5))
+			track.BackgroundColor3, knob.BackgroundColor3, knob.Position = tc, kc, kp
 		end
-		return s .. (o.Suffix or "")
 	end
-	local function set(v, silent)
-		v = math.clamp(math.floor((v - min) / step + .5) * step + min, min, max)
-		value = v
-		local p = (v - min) / (max - min)
-		fill.Size = UDim2.fromScale(p, 1); knob.Position = UDim2.fromScale(p, .5)
-		val.Text = fmt(v)
-		if not silent and o.Callback then task.spawn(o.Callback, v) end
+	function sw.set(v, animate) on = v == true; paint(animate) end
+	Theme.onChange(function() paint(false) end)
+	paint(false)
+	return sw
+end
+
+-- TOGGLE -----------------------------------------------------------------------------------------------------------------------------
+local function toggle(parent, spec, sec)
+	local f = row(parent, 28)
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, -46, 1, 0)
+	local sw = Controls.switch(f, UDim2.new(1, 0, 0.5, 0), Vector2.new(1, 0.5))
+	sw.set(Config.get(sec, spec.key))
+	sw.button.MouseButton1Click:Connect(function() Config.set(sec, spec.key, not Config.get(sec, spec.key)) end)
+	Config.on(sec, spec.key, function(v) sw.set(v, true) end)
+	return f
+end
+
+-- SLIDER -----------------------------------------------------------------------------------------------------------------------------
+local function fmt(v, step, suffix)
+	local dec = 0
+	if step < 1 then dec = math.min(3, math.ceil(-math.log10(step) - 1e-9)) end
+	return (dec > 0 and string.format("%." .. dec .. "f", v) or tostring(math.floor(v + 0.5))) .. (suffix or "")
+end
+
+local function slider(parent, spec, sec, ctx)
+	local mn, mx, step = spec.min or 0, spec.max or 100, spec.step or 1
+	local f = row(parent, 40)
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, -80, 0, 18)
+	local val = new("TextBox", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(76, 18), BackgroundTransparency = 1,
+		Font = Theme.semi, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, ClearTextOnFocus = false, Text = "", Parent = f })
+	Theme.bind(val, "TextColor3", "accentText")
+	local hit = new("TextButton", { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = "", Parent = f })
+	local track = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, Parent = hit }, { corner(2) })
+	Theme.bind(track, "BackgroundColor3", "elem")
+	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, Parent = track }, { corner(2) })
+	Theme.bind(fill, "BackgroundColor3", "accent")
+	local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0, Parent = track }, { corner(6) })
+	Theme.bind(knob, "BackgroundColor3", "text")
+
+	local function show(v)
+		local a = mx > mn and (v - mn) / (mx - mn) or 0
+		a = math.clamp(a, 0, 1)
+		fill.Size = UDim2.fromScale(a, 1)
+		knob.Position = UDim2.fromScale(a, 0.5)
+		if not val:IsFocused() then val.Text = fmt(v, step, spec.suffix) end
 	end
-	function obj:Set(v, silent) set(v, silent) end
-	function obj:Get() return value end
+	local function setFromAlpha(a)
+		local v = mn + math.clamp(a, 0, 1) * (mx - mn)
+		v = math.clamp(U.round(v, step), mn, mx)
+		Config.set(sec, spec.key, v)
+	end
 	local dragging = false
-	local function fromInput(i) set(min + math.clamp((i.Position.X - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1) * (max - min)) end
-	local hit = new("TextButton", { Size = UDim2.new(1, 0, 1, 10), Position = UDim2.fromOffset(0, -5), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Parent = zone })
+	local function fromX(x) setFromAlpha((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1)) end
 	hit.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-			dragging = true; tween(knob, .1, { Size = UDim2.fromOffset(8, 16) }); fromInput(i)
+			dragging = true; fromX(i.Position.X)
+			tween(knob, 0.1, { Size = UDim2.fromOffset(14, 14) })
 		end
 	end)
-	table.insert(win.conns, UIS.InputChanged:Connect(function(i)
-		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then fromInput(i) end
+	ctx.give(U.UIS.InputChanged:Connect(function(i)
+		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then fromX(i.Position.X) end
 	end))
-	table.insert(win.conns, UIS.InputEnded:Connect(function(i)
+	ctx.give(U.UIS.InputEnded:Connect(function(i)
 		if dragging and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
-			dragging = false; tween(knob, .1, { Size = UDim2.fromOffset(6, 14) }); Sfx.Play("click", .35)
+			dragging = false
+			tween(knob, 0.1, { Size = UDim2.fromOffset(12, 12) })
 		end
 	end))
-	set(o.Default or min, true)
-	obj.frame = f
-	register(self, o, "slider", obj)
-	return obj
+	val.FocusLost:Connect(function()
+		local n = tonumber((val.Text:gsub("[^%d%.%-]", "")))
+		if n then Config.set(sec, spec.key, math.clamp(U.round(n, step), mn, mx)) end
+		show(Config.get(sec, spec.key))
+	end)
+	Config.on(sec, spec.key, show)
+	show(Config.get(sec, spec.key))
+	return f
 end
 
--- KEYBIND ---------------------------------------------------------------------------------------------------------------------
--- click, then press a key to bind it (Escape clears). Callback(key) gets an Enum.KeyCode or nil.
-function M:Keybind(o)
-	local win = self.win
-	local f, _, compact = row(self, o.Name, 48)
-	rowLabel(win, f, o.Name, 110, compact)
-	local btn = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, compact and -6 or -12, 0, compact and 4 or 9), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
-		BorderSizePixel = 0, AutoButtonColor = false, Text = "", Parent = f }, { corner(T.rCtl), pad(12, 12, 0, 0) })
-	bind(win, btn, "BackgroundColor3", compact and "hover" or "elem")
-	local bst = mkStroke(win, "stroke", 0); bst.Parent = btn
-	local txt = text(win, "", 12, "text", T.bold, Enum.TextXAlignment.Center); txt.Size = UDim2.fromOffset(0, 28); txt.AutomaticSize = Enum.AutomaticSize.X; txt.TextWrapped = false; txt.Parent = btn
-	new("UISizeConstraint", { MinSize = Vector2.new(30, 0), Parent = txt })
-	local key, listening, conn = o.Default, false, nil
-	local obj = {}
-	local function show()
-		txt.Text = listening and "press a key…" or (key and key.Name or "none")
-		tween(txt, .12, { TextColor3 = listening and T.accent or T.text })
-		tween(bst, .12, { Color = listening and T.accent or T.stroke })
+-- CHOICE: segmented pills for up to 3 short options, a dropdown otherwise ------------------------------------------------------------
+local function optionsOf(spec)
+	local o = spec.options
+	if type(o) == "function" then o = o() end
+	return type(o) == "table" and o or {}
+end
+
+local function segmented(parent, spec, sec, opts)
+	local f = row(parent, 50)
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, 0, 0, 18)
+	local bar = new("Frame", { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 28), BorderSizePixel = 0, Parent = f }, { corner(6), U.pad(2, 2, 2, 2) })
+	Theme.bind(bar, "BackgroundColor3", "elem")
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 2), Parent = bar })
+	local btns = {}
+	local function paint()
+		local cur = Config.get(sec, spec.key)
+		for o, b in pairs(btns) do
+			local on = o == cur
+			b.BackgroundTransparency = on and 0 or 1
+			b.TextColor3 = on and Theme.c.accentText or Theme.c.sub
+		end
 	end
-	function obj:Get() return key end
-	-- still "listening" for a moment after a bind, so the key you just chose does not also fire its action
-	function obj:IsListening() return listening or os.clock() - (obj.boundAt or 0) < 0.25 end
-	function obj:Set(k, silent) key = k; show(); if not silent and o.Callback then task.spawn(o.Callback, key) end end
-	btn.MouseButton1Click:Connect(function()
+	for _, o in ipairs(opts) do
+		local b = new("TextButton", { Size = UDim2.new(1 / #opts, -2 * (#opts - 1) / #opts, 1, 0), AutoButtonColor = false, Text = o, Font = Theme.semi,
+			TextSize = 12, BorderSizePixel = 0, Parent = bar }, { corner(5) })
+		Theme.bind(b, "BackgroundColor3", "accentSoft")
+		b.MouseButton1Click:Connect(function() Config.set(sec, spec.key, o) end)
+		btns[o] = b
+	end
+	Config.on(sec, spec.key, paint)
+	Theme.onChange(paint)
+	paint()
+	return f
+end
+
+local function dropdown(parent, spec, sec)
+	local f = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), AutomaticSize = Enum.AutomaticSize.Y, Parent = parent })
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = f })
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, 0, 0, 18); l.LayoutOrder = 1
+	local head = new("TextButton", { Size = UDim2.new(1, 0, 0, 28), AutoButtonColor = false, Text = "", BorderSizePixel = 0, LayoutOrder = 2, Parent = f }, { corner(6) })
+	Theme.bind(head, "BackgroundColor3", "elem")
+	hoverable(head, "elem", "hover")
+	local cur = label(head, "", 13, "text"); cur.Position = UDim2.fromOffset(10, 0); cur.Size = UDim2.new(1, -34, 1, 0)
+	local arrow = label(head, "▾", 13, "sub", Theme.semi, Enum.TextXAlignment.Center); arrow.AnchorPoint = Vector2.new(1, 0)
+	arrow.Position = UDim2.new(1, -4, 0, 0); arrow.Size = UDim2.fromOffset(24, 28)
+	local list = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0, Visible = false, LayoutOrder = 3,
+		Parent = f }, { corner(6), U.pad(3, 3, 3, 3) })
+	Theme.bind(list, "BackgroundColor3", "panel")
+	local st = U.stroke(Theme.c.stroke); st.Parent = list; Theme.bind(st, "Color", "stroke")
+	new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list })
+
+	local function close() list.Visible = false; arrow.Text = "▾" end
+	local function open()
+		for _, c in ipairs(list:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+		local value = Config.get(sec, spec.key)
+		local opts = optionsOf(spec)
+		if #opts == 0 then
+			local e = label(list, "  (nothing here yet)", 12, "dim"); e.Size = UDim2.new(1, 0, 0, 24)
+		end
+		for i, o in ipairs(opts) do
+			local b = new("TextButton", { Size = UDim2.new(1, 0, 0, 26), AutoButtonColor = false, Text = "", BorderSizePixel = 0, LayoutOrder = i, Parent = list }, { corner(5) })
+			b.BackgroundColor3 = o == value and Theme.c.accentSoft or Theme.c.panel
+			hoverable(b, o == value and "accentSoft" or "panel", "hover")
+			local t = label(b, o, 13, o == value and "accentText" or "text"); t.Position = UDim2.fromOffset(8, 0); t.Size = UDim2.new(1, -16, 1, 0)
+			b.MouseButton1Click:Connect(function() Config.set(sec, spec.key, o); close() end)
+		end
+		list.Visible = true; arrow.Text = "▴"
+	end
+	head.MouseButton1Click:Connect(function() if list.Visible then close() else open() end end)
+	local function show(v) cur.Text = tostring(v or "") end
+	Config.on(sec, spec.key, show)
+	show(Config.get(sec, spec.key))
+	return f
+end
+
+local function choice(parent, spec, sec)
+	local opts = type(spec.options) == "table" and spec.options or nil
+	if opts and #opts <= 3 then
+		local total = 0
+		for _, o in ipairs(opts) do total = total + #o end
+		if total <= 22 then return segmented(parent, spec, sec, opts) end
+	end
+	return dropdown(parent, spec, sec)
+end
+
+-- KEYBIND ----------------------------------------------------------------------------------------------------------------------------
+local function keybind(parent, spec, sec, ctx)
+	local f = row(parent, 28)
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, -96, 1, 0)
+	local b = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(88, 24), AutoButtonColor = false,
+		Font = Theme.semi, TextSize = 12, Text = "", BorderSizePixel = 0, Parent = f }, { corner(5) })
+	Theme.bind(b, "BackgroundColor3", "elem")
+	hoverable(b, "elem", "hover")
+	local listening, conn = false, nil
+	local function show(v)
+		if listening then return end
+		b.Text = v == "None" and "none" or Keys.label(v)
+		b.TextColor3 = v == "None" and Theme.c.dim or Theme.c.text
+	end
+	b.MouseButton1Click:Connect(function()
 		if listening then return end
 		listening = true
-		show()
-		conn = UIS.InputBegan:Connect(function(i)
-			if i.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		b.Text = "press a key"; b.TextColor3 = Theme.c.accentText
+		ctx.capturing(true)
+		task.wait() -- skip the click that opened it
+		conn = U.UIS.InputBegan:Connect(function(input)
+			local name
+			if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then name = "None"
+			else name = Keys.fromInput(input) end
+			if not name then return end
 			conn:Disconnect()
-			key = (i.KeyCode ~= Enum.KeyCode.Escape) and i.KeyCode or nil
 			listening = false
-			obj.boundAt = os.clock()
-			show()
-			if o.Callback then task.spawn(o.Callback, key) end
+			Config.set(sec, spec.key, name)
+			show(name)
+			task.delay(0.1, function() ctx.capturing(false) end)
 		end)
-		table.insert(win.conns, conn)
 	end)
-	show()
-	obj.frame = f
-	register(self, o, "key", obj)
-	return obj
+	Config.on(sec, spec.key, show)
+	show(Config.get(sec, spec.key))
+	return f
 end
 
-return M
+-- COLOR ------------------------------------------------------------------------------------------------------------------------------
+local SWATCHES = {
+	Color3.fromRGB(255, 255, 255), Color3.fromRGB(245, 190, 70), Color3.fromRGB(255, 140, 60), Color3.fromRGB(255, 86, 102),
+	Color3.fromRGB(255, 110, 200), Color3.fromRGB(168, 128, 255), Color3.fromRGB(96, 150, 255), Color3.fromRGB(80, 210, 240),
+	Color3.fromRGB(80, 220, 160), Color3.fromRGB(170, 230, 90),
+}
+local function color(parent, spec, sec)
+	local f = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), AutomaticSize = Enum.AutomaticSize.Y, Parent = parent })
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = f })
+	local top = row(f, 28); top.LayoutOrder = 1
+	local l = label(top, spec.name, 13, "text"); l.Size = UDim2.new(1, -40, 1, 0)
+	local sw = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(32, 20), AutoButtonColor = false,
+		Text = "", BorderSizePixel = 0, Parent = top }, { corner(5) })
+	local swSt = U.stroke(Theme.c.strokeHi); swSt.Parent = sw; Theme.bind(swSt, "Color", "strokeHi")
+	local pal = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Visible = false, LayoutOrder = 2, Parent = f })
+	local grid = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = pal })
+	new("UIGridLayout", { CellSize = UDim2.fromOffset(22, 22), CellPadding = UDim2.fromOffset(5, 5), Parent = grid })
+	for _, c in ipairs(SWATCHES) do
+		local s = new("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = c, BorderSizePixel = 0, Parent = grid }, { corner(5) })
+		s.MouseButton1Click:Connect(function() Config.set(sec, spec.key, c) end)
+	end
+	local hex = new("TextBox", { Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 26), BorderSizePixel = 0, Font = Theme.mono, TextSize = 12,
+		ClearTextOnFocus = false, PlaceholderText = "#rrggbb", Text = "", Parent = pal }, { corner(5), U.pad(8, 8, 0, 0) })
+	Theme.bind(hex, "BackgroundColor3", "elem"); Theme.bind(hex, "TextColor3", "text"); Theme.bind(hex, "PlaceholderColor3", "dim")
+	hex.FocusLost:Connect(function()
+		local c = U.fromHex(hex.Text)
+		if c then Config.set(sec, spec.key, c) end
+		hex.Text = "#" .. U.hex(Config.get(sec, spec.key))
+	end)
+	sw.MouseButton1Click:Connect(function() pal.Visible = not pal.Visible end)
+	local function show(c)
+		if typeof(c) ~= "Color3" then return end
+		sw.BackgroundColor3 = c
+		if not hex:IsFocused() then hex.Text = "#" .. U.hex(c) end
+	end
+	Config.on(sec, spec.key, show)
+	show(Config.get(sec, spec.key))
+	return f
+end
+
+-- TEXT -------------------------------------------------------------------------------------------------------------------------------
+local function text(parent, spec, sec)
+	local f = row(parent, 50)
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, 0, 0, 18)
+	local box = new("TextBox", { Position = UDim2.fromOffset(0, 22), Size = UDim2.new(1, 0, 0, 28), BorderSizePixel = 0, Font = Theme.font, TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, PlaceholderText = spec.placeholder or "", Text = "", Parent = f }, { corner(6), U.pad(10, 10, 0, 0) })
+	Theme.bind(box, "BackgroundColor3", "elem"); Theme.bind(box, "TextColor3", "text"); Theme.bind(box, "PlaceholderColor3", "dim")
+	box.FocusLost:Connect(function() Config.set(sec, spec.key, box.Text) end)
+	Config.on(sec, spec.key, function(v) if not box:IsFocused() then box.Text = tostring(v or "") end end)
+	box.Text = tostring(Config.get(sec, spec.key) or "")
+	return f
+end
+
+-- CHIPS ------------------------------------------------------------------------------------------------------------------------------
+local function chips(parent, spec, sec)
+	local f = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), AutomaticSize = Enum.AutomaticSize.Y, Parent = parent })
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = f })
+	local l = label(f, spec.name, 13, "text"); l.Size = UDim2.new(1, 0, 0, 18); l.LayoutOrder = 1
+	local wrap = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = f })
+	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Wraps = true, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = wrap })
+	for i, k in ipairs(spec.keys) do
+		local b = new("TextButton", { Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, AutoButtonColor = false, Font = Theme.semi, TextSize = 12,
+			Text = k[2], BorderSizePixel = 0, LayoutOrder = i, Parent = wrap }, { corner(13), U.pad(12, 12, 0, 0) })
+		local st = U.stroke(Theme.c.stroke); st.Parent = b
+		local function paint()
+			local on = Config.get(sec, k[1]) == true
+			b.BackgroundColor3 = on and Theme.c.accentSoft or Theme.c.elem
+			b.TextColor3 = on and Theme.c.accentText or Theme.c.sub
+			st.Color = on and Theme.c.accentLine or Theme.c.stroke
+		end
+		b.MouseButton1Click:Connect(function() Config.set(sec, k[1], not Config.get(sec, k[1])) end)
+		Config.on(sec, k[1], paint)
+		Theme.onChange(paint)
+		paint()
+	end
+	return f
+end
+
+-- BUTTON / INFO / HEADER -------------------------------------------------------------------------------------------------------------
+local function button(parent, spec, sec, ctx)
+	local b = new("TextButton", { Size = UDim2.new(1, 0, 0, 30), AutoButtonColor = false, Font = Theme.semi, TextSize = 13, Text = spec.name,
+		BorderSizePixel = 0, Parent = parent }, { corner(6) })
+	Theme.bind(b, "BackgroundColor3", "elem")
+	Theme.bind(b, "TextColor3", spec.danger and "bad" or "text")
+	hoverable(b, "elem", "hover")
+	b.MouseButton1Click:Connect(function()
+		local ok, err = pcall(spec.run, Config.section(sec), ctx)
+		if not ok then ctx.notify(spec.name .. " failed: " .. tostring(err), "bad") end
+	end)
+	return b
+end
+
+local function info(parent, spec, sec, ctx)
+	local f = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BorderSizePixel = 0, Parent = parent }, { corner(6), U.pad(10, 10, 8, 8) })
+	Theme.bind(f, "BackgroundColor3", "row")
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = f })
+	if spec.name then
+		local h = label(f, spec.name:upper(), 11, "dim", Theme.semi); h.Size = UDim2.new(1, 0, 0, 14); h.LayoutOrder = 1
+	end
+	local t = label(f, "", 12, "sub", spec.mono and Theme.mono or Theme.font)
+	t.Size = UDim2.new(1, 0, 0, 0); t.AutomaticSize = Enum.AutomaticSize.Y; t.TextWrapped = true; t.TextTruncate = Enum.TextTruncate.None
+	t.RichText = true; t.TextYAlignment = Enum.TextYAlignment.Top; t.LayoutOrder = 2
+	ctx.live(function()
+		local ok, s = pcall(spec.get, Config.section(sec))
+		s = ok and tostring(s or "") or ("error: " .. tostring(s))
+		if t.Text ~= s then t.Text = s end
+	end)
+	return f
+end
+
+local function header(parent, spec)
+	local f = row(parent, 22)
+	local l = label(f, spec.name:upper(), 11, "dim", Theme.semi); l.Size = UDim2.new(1, 0, 1, 0); l.TextYAlignment = Enum.TextYAlignment.Bottom
+	return f
+end
+
+local BUILD = { toggle = toggle, slider = slider, choice = choice, keybind = keybind, color = color, text = text, chips = chips,
+	button = button, info = info, header = header }
+
+function Controls.build(parent, spec, sec, ctx)
+	local fn = BUILD[spec.type]
+	assert(fn, "unknown control type " .. tostring(spec.type))
+	return fn(parent, spec, sec, ctx)
+end
+
+return Controls
