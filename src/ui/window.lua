@@ -119,12 +119,20 @@ function UI.new(opts)
 	local head = new("Frame", { Size = UDim2.new(1, 0, 0, HEAD_H), BackgroundTransparency = 1, Parent = main })
 	local headLine = new("Frame", { Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, Parent = head })
 	bind(self, headLine, "BackgroundColor3", "stroke")
-	self.pageTitle = text(self, "", 18, "text", T.bold); self.pageTitle.Position = UDim2.fromOffset(24, 14); self.pageTitle.Size = UDim2.new(1, -330, 0, 20); self.pageTitle.TextWrapped = false; self.pageTitle.Parent = head
-	self.pageSub = text(self, "", 11, "dim"); self.pageSub.Position = UDim2.fromOffset(24, 36); self.pageSub.Size = UDim2.new(1, -330, 0, 13); self.pageSub.TextWrapped = false; self.pageSub.Parent = head
+	self.pageTitle = text(self, "", 18, "text", T.bold); self.pageTitle.Position = UDim2.fromOffset(24, 14); self.pageTitle.Size = UDim2.new(1, -560, 0, 20); self.pageTitle.TextWrapped = false; self.pageTitle.Parent = head
+	self.pageSub = text(self, "", 11, "dim"); self.pageSub.Position = UDim2.fromOffset(24, 36); self.pageSub.Size = UDim2.new(1, -560, 0, 13); self.pageSub.TextWrapped = false; self.pageSub.Parent = head
 
 	local bar = new("Frame", { AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, -16, .5, 0), Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, Parent = head })
 	new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = bar })
-	local sb = new("Frame", { Size = UDim2.fromOffset(220, 32), BorderSizePixel = 0, LayoutOrder = 1, Parent = bar }, { corner(T.rRow) })
+	-- live status pill (role / cash / wanted), filled by UI:SetStatus(richText); hidden until something is set
+	local pill = new("Frame", { Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0, LayoutOrder = 0, Visible = false, Parent = bar }, { corner(T.rRow) })
+	bind(self, pill, "BackgroundColor3", "panel")
+	mkStroke(self, "stroke", 0).Parent = pill
+	pad(12, 12, 0, 0).Parent = pill
+	local pillL = new("TextLabel", { Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, RichText = true, Font = T.font, TextSize = 13, Text = "", Parent = pill })
+	bind(self, pillL, "TextColor3", "text")
+	self.statusPill, self.statusLabel = pill, pillL
+	local sb = new("Frame", { Size = UDim2.fromOffset(200, 32), BorderSizePixel = 0, LayoutOrder = 1, Parent = bar }, { corner(T.rRow) })
 	bind(self, sb, "BackgroundColor3", "panel")
 	local sbStroke = mkStroke(self, "stroke", 0); sbStroke.Parent = sb
 	local glass = text(self, "⌕", 15, "dim", T.bold, Enum.TextXAlignment.Center); glass.Position = UDim2.fromOffset(6, 0); glass.Size = UDim2.fromOffset(22, 32); glass.TextWrapped = false; glass.Parent = sb
@@ -333,6 +341,13 @@ local function guessKind(textv)
 		or l:find("missing", 1, true) or l:find("can't", 1, true) or l:find("cannot", 1, true) or l:find("staff", 1, true) then return "warn" end
 	if l:find("loaded", 1, true) or l:find("restored", 1, true) or l:find("applied", 1, true) or l:find("saved", 1, true) or l:find(" on", 1, true) then return "success" end
 	return "info"
+end
+
+function UI:SetStatus(rich)
+	if not self.statusLabel then return end
+	local on = rich ~= nil and rich ~= ""
+	self.statusPill.Visible = on
+	if on and self.statusLabel.Text ~= rich then self.statusLabel.Text = rich end
 end
 
 function UI:Notify(str, seconds, kind)

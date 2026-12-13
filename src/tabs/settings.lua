@@ -17,7 +17,7 @@ return function(ctx)
 	tSet:Slider({ Name = "Blur behind the window", Min = 0, Max = 30, Step = 1, Default = 0, Callback = function(v) win:SetBlur(v) end })
 	tSet:Toggle({ Name = "Module list (top right of the screen)", Default = true, Callback = function(v) win:SetArrayList(v) end })
 	-- theme: accent + background as hex, applied to the window, remembered between sessions
-	local THEME_FILE = "ScrdsxRobRush/theme_v7.json"
+	local THEME_FILE = "ScrdsxRobRush/theme_heist.json"
 	local theme = { accent = "", bg = "" }
 	local function parseHex(t)
 		t = tostring(t or ""):gsub("[#%s]", "")
@@ -57,11 +57,11 @@ return function(ctx)
 		theme.bg = toHex(col); applyTheme(final)
 	end })
 	local THEMES = {
-		{ "Slate", UI.Palette().accent, UI.Palette().bg }, { "Mocha (old)", Color3.fromRGB(236, 211, 172), Color3.fromRGB(16, 14, 13) }, { "Mono", Color3.fromRGB(236, 237, 242), Color3.fromRGB(14, 14, 16) }, { "Aurora", Color3.fromRGB(139, 92, 246), Color3.fromRGB(11, 10, 22) }, { "Amber", Color3.fromRGB(243, 156, 18), Color3.fromRGB(14, 13, 12) }, { "Ocean", Color3.fromRGB(52, 152, 219), Color3.fromRGB(10, 16, 26) },
+		{ "Heist", UI.Palette().accent, UI.Palette().bg }, { "Slate (ice)", Color3.fromRGB(122, 162, 255), Color3.fromRGB(12, 13, 16) }, { "Mocha (old)", Color3.fromRGB(236, 211, 172), Color3.fromRGB(16, 14, 13) }, { "Mono", Color3.fromRGB(236, 237, 242), Color3.fromRGB(14, 14, 16) }, { "Aurora", Color3.fromRGB(139, 92, 246), Color3.fromRGB(11, 10, 22) }, { "Amber", Color3.fromRGB(243, 156, 18), Color3.fromRGB(14, 13, 12) }, { "Ocean", Color3.fromRGB(52, 152, 219), Color3.fromRGB(10, 16, 26) },
 		{ "Violet", Color3.fromRGB(155, 110, 255), Color3.fromRGB(14, 12, 26) }, { "Mint", Color3.fromRGB(46, 204, 150), Color3.fromRGB(10, 20, 18) },
 		{ "Rose", Color3.fromRGB(255, 105, 160), Color3.fromRGB(22, 12, 18) }, { "Crimson", Color3.fromRGB(231, 76, 60), Color3.fromRGB(20, 11, 11) },
 	}
-	local themeNames, themeName = {}, "Slate"
+	local themeNames, themeName = {}, "Heist"
 	for _, t in ipairs(THEMES) do themeNames[#themeNames + 1] = t[1] end
 	tSet:Choice({ Name = "Theme preset", NoSave = true, Options = themeNames, Default = themeName, Callback = function(v)
 		themeName = v
@@ -74,7 +74,7 @@ return function(ctx)
 	if theme.accent ~= "" or theme.bg ~= "" then task.defer(applyTheme, false) end
 	tSet:Section("Quick accent colours")
 	for _, pr in ipairs({
-		{ "Blue", Color3.fromRGB(64, 132, 255) }, { "Violet", Color3.fromRGB(146, 104, 255) }, { "Green", Color3.fromRGB(46, 196, 120) },
+		{ "Gold", Color3.fromRGB(245, 190, 70) }, { "Blue", Color3.fromRGB(64, 132, 255) }, { "Violet", Color3.fromRGB(146, 104, 255) }, { "Green", Color3.fromRGB(46, 196, 120) },
 		{ "Red", Color3.fromRGB(236, 82, 82) }, { "Orange", Color3.fromRGB(245, 160, 60) }, { "Silver", Color3.fromRGB(205, 205, 214) },
 	}) do
 		tSet:Button({ Name = "Accent: " .. pr[1], Callback = function()

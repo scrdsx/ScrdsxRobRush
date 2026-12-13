@@ -10,6 +10,7 @@
 local CS = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Pick = __import("combat/pick")
+local Rob = __import("game/rob")
 
 local World = {
 	LootOn = false, LootDist = 250, ValuablesOnly = false, Pickups = true, Filter = "",
@@ -17,7 +18,7 @@ local World = {
 	DoorsOn = false, DoorDist = 70,
 	TextSize = 13,
 	LootColor = Color3.fromRGB(235, 238, 245), ValueColor = Color3.fromRGB(255, 205, 90), PickupColor = Color3.fromRGB(130, 220, 255),
-	OpenColor = Color3.fromRGB(110, 225, 150), ClosedColor = Color3.fromRGB(255, 120, 120), StoreColor = Color3.fromRGB(190, 196, 210),
+	OpenColor = Color3.fromRGB(110, 225, 150), ClosedColor = Color3.fromRGB(255, 120, 120), UsableColor = Color3.fromRGB(255, 205, 90), StoreColor = Color3.fromRGB(190, 196, 210),
 	Info = "off",
 }
 
@@ -86,6 +87,35 @@ local function lotCenter(lot, now)
 	local pos = n > 0 and sum / n or nil
 	centroid[lot] = { pos = pos, t = now }
 	return pos
+end
+
+
+-- a door's prompts (RRDoorUse / RRDoorPick / RRDoorBreak ...), cached 10 s per door
+local doorPrompts = setmetatable({}, { __mode = "k" })
+local ACTION = { RRDoorUse = "Use", RRDoorPick = "Pick", RRDoorBreak = "Break" }
+local function promptsOf(d, now)
+	local c = doorPrompts[d]
+	if c and now - c.t < 10 then return c.list end
+	local list = {}
+	for _, x in ipairs(d:GetDescendants()) do
+		if x:IsA("ProximityPrompt") and ACTION[x.Name] then list[#list + 1] = x end
+	end
+	doorPrompts[d] = { t = now, list = list }
+	return list
+end
+-- "Use  |  Pick: needs Lockpick  |  Break: Criminal only", and whether any of them works for you
+local function doorActions(d, now)
+	local parts, any = {}, false
+	for _, p in ipairs(promptsOf(d, now)) do
+		if p.Parent then
+			local why = Rob.PromptBlocked(p)
+			if why ~= "disabled" then
+				if why then parts[#parts + 1] = ACTION[p.Name] .. ": " .. why
+				else parts[#parts + 1] = ACTION[p.Name]; any = true end
+			end
+		end
+	end
+	return table.concat(parts, "  |  "), any
 end
 
 local items = {}
@@ -159,7 +189,9 @@ local function scan()
 			if World.DoorsOn then
 				local pos = posOf(d)
 				if pos and (pos - me).Magnitude <= World.DoorDist then
-					out[#out + 1] = { pos = pos, base = isOpen and "DOOR open" or "DOOR closed", color = isOpen and World.OpenColor or World.ClosedColor }
+					local acts, any = doorActions(d, now)
+					local col = isOpen and World.OpenColor or (any and World.UsableColor or World.ClosedColor)
+					out[#out + 1] = { pos = pos, base = (isOpen and "DOOR open" or "DOOR closed") .. (acts ~= "" and ("  |  " .. acts) or ""), color = col }
 				end
 			end
 		end

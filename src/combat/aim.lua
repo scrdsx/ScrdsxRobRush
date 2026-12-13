@@ -11,7 +11,7 @@ local Pick = __import("combat/pick")
 
 local Aim = {
 	Enabled = false, Key = "Right mouse", Part = "Head", FOV = 160, Speed = 16, Method = "Camera", WallCheck = true, Sticky = true, MaxDist = 600,
-	ShowFOV = true, FovColor = Color3.fromRGB(122, 162, 255),
+	ShowFOV = true, FovColor = Color3.fromRGB(245, 190, 70),
 	Trigger = false, TriggerFOV = 14, FireRate = 10,
 	Target = nil, Info = "off", MenuOpen = function() return false end,
 }

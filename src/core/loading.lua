@@ -32,9 +32,9 @@ local function waitFor(cond, timeout)
 end
 
 local C = {
-	dim = Color3.fromRGB(6, 7, 9), card = Color3.fromRGB(16, 17, 21), stroke = Color3.fromRGB(38, 42, 50),
+	dim = Color3.fromRGB(8, 7, 6), card = Color3.fromRGB(17, 16, 14), stroke = Color3.fromRGB(44, 40, 35),
 	text = Color3.fromRGB(232, 236, 244), sub = Color3.fromRGB(130, 138, 154), track = Color3.fromRGB(32, 35, 42),
-	a = Color3.fromRGB(96, 136, 255), b = Color3.fromRGB(150, 196, 255),
+	a = Color3.fromRGB(230, 160, 40), b = Color3.fromRGB(255, 214, 120),
 }
 
 local function label(parent, props)

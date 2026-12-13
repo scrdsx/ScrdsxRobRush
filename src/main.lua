@@ -64,6 +64,32 @@ table.insert(win.conns, UIS.InputBegan:Connect(function(i, gp)
 	if Sfx.Keys and i.UserInputType == Enum.UserInputType.Keyboard then Sfx.Key(i.KeyCode == Enum.KeyCode.Space) end
 end))
 
+-- header pill: role (role colour), clean + dirty cash, wanted
+do
+	local Rob = __import("game/rob")
+	local Players = game:GetService("Players")
+	local ROLE_HEX = { Police = "6096ff", Criminal = "ff5c6e", Civilian = "aab0be" }
+	local function money(n)
+		local s = tostring(math.floor(n))
+		while true do local k; s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2"); if k == 0 then break end end
+		return "$" .. s
+	end
+	task.spawn(function()
+		while alive do
+			pcall(function()
+				local role = Rob.MyRole()
+				local parts = { ('<font color="#%s"><b>%s</b></font>'):format(ROLE_HEX[role] or "e8ecf4", role:upper()) }
+				local c, d = Rob.Cash()
+				if c then parts[#parts + 1] = money(c) end
+				if d and d > 0 then parts[#parts + 1] = '<font color="#f5be46">' .. money(d) .. " dirty</font>" end
+				if Players.LocalPlayer:GetAttribute("RRWanted") then parts[#parts + 1] = '<font color="#ff9646"><b>WANTED</b></font>' end
+				win:SetStatus(table.concat(parts, '  <font color="#6e675f">·</font>  '))
+			end)
+			task.wait(1)
+		end
+	end)
+end
+
 win:Notify(TITLE .. " loaded  v" .. tostring(env.SRobRushVersion or "?"))
 if #startErrors > 0 then win:Notify(#startErrors .. " part(s) failed to start (Settings > Copy diagnostics)", 6, "warn") end
 

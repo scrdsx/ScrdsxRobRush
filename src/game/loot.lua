@@ -81,7 +81,8 @@ end
 local function onShown(p)
 	if not wanted(p) then return end
 	if Loot.Quick then pcall(applyQuick, p) end
-	if Loot.Auto then press(p) end
+	-- never auto-press what the server will refuse (missing lockpick / keycard / drill, Criminal-only)
+	if Loot.Auto and not Rob.PromptBlocked(p) then press(p) end
 end
 
 local function onInventory(kind, node, info, cells)

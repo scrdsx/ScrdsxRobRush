@@ -3,12 +3,12 @@
 local Theme = __import("ui/theme")
 
 local Hud = {
-	BG = Color3.fromRGB(14, 15, 19),
+	BG = Color3.fromRGB(15, 14, 12),
 	BG_T = 0.1,
 	TEXT = Color3.fromRGB(232, 236, 244),
 	SUB = Color3.fromRGB(140, 148, 164),
 	OFF = Color3.fromRGB(52, 57, 67),
-	EDGE = Color3.fromRGB(122, 162, 255),
+	EDGE = Color3.fromRGB(245, 190, 70),
 	FONT = Enum.Font.BuilderSansMedium,
 	BOLD = Enum.Font.BuilderSansBold,
 }
