@@ -11,15 +11,15 @@ Theme.semi = pickFont("BuilderSansBold", Enum.Font.GothamMedium)
 Theme.bold = pickFont("BuilderSansExtraBold", Enum.Font.GothamBold)
 Theme.mono = pickFont("RobotoMono", Enum.Font.Code)
 
--- surfaces are shared; presets only bring their own background tint and accent
+-- surfaces are shared; presets bring their background tint and a two-colour accent gradient
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 Theme.PRESETS = {
-	{ name = "Heist", accent = rgb(245, 190, 70), bg = rgb(12, 11, 10) },
-	{ name = "Ice", accent = rgb(110, 160, 255), bg = rgb(10, 11, 14) },
-	{ name = "Mint", accent = rgb(80, 220, 160), bg = rgb(9, 12, 11) },
-	{ name = "Crimson", accent = rgb(255, 86, 102), bg = rgb(13, 10, 11) },
-	{ name = "Violet", accent = rgb(168, 128, 255), bg = rgb(11, 10, 14) },
-	{ name = "Mono", accent = rgb(236, 236, 236), bg = rgb(10, 10, 10) },
+	{ name = "Neon", accent = rgb(150, 92, 255), accent2 = rgb(255, 80, 200), bg = rgb(11, 9, 18) },
+	{ name = "Ocean", accent = rgb(40, 200, 255), accent2 = rgb(90, 110, 255), bg = rgb(8, 11, 18) },
+	{ name = "Sunset", accent = rgb(255, 150, 60), accent2 = rgb(255, 70, 130), bg = rgb(16, 10, 12) },
+	{ name = "Toxic", accent = rgb(160, 255, 80), accent2 = rgb(30, 210, 170), bg = rgb(8, 14, 11) },
+	{ name = "Blood", accent = rgb(255, 60, 80), accent2 = rgb(255, 150, 60), bg = rgb(15, 8, 9) },
+	{ name = "Gold", accent = rgb(255, 205, 90), accent2 = rgb(255, 140, 50), bg = rgb(14, 12, 9) },
 }
 Theme.PRESET_NAMES = {}
 for i, p in ipairs(Theme.PRESETS) do Theme.PRESET_NAMES[i] = p.name end
@@ -29,9 +29,11 @@ local function lift(c, d)
 end
 
 -- the full palette from a background and an accent
-function Theme.build(bg, accent)
+function Theme.build(bg, accent, accent2)
 	local white = rgb(255, 255, 255)
+	accent2 = accent2 or accent:Lerp(white, 0.3)
 	return {
+		grad1 = accent, grad2 = accent2,
 		bg = bg,                         -- window body
 		rail = lift(bg, 3),              -- icon rail
 		panel = lift(bg, 6),             -- drawer, cards
@@ -40,9 +42,9 @@ function Theme.build(bg, accent)
 		elem = lift(bg, 18),             -- inputs, tracks
 		stroke = lift(bg, 22),
 		strokeHi = lift(bg, 40),
-		text = rgb(238, 236, 232),
-		sub = rgb(160, 156, 150),
-		dim = rgb(104, 101, 96),
+		text = rgb(242, 238, 255),
+		sub = rgb(172, 166, 194),
+		dim = rgb(112, 106, 134),
 		accent = accent,
 		accentText = accent:Lerp(white, 0.25),
 		accentSoft = bg:Lerp(accent, 0.16),
@@ -55,7 +57,7 @@ function Theme.build(bg, accent)
 	}
 end
 
-Theme.c = Theme.build(Theme.PRESETS[1].bg, Theme.PRESETS[1].accent)
+Theme.c = Theme.build(Theme.PRESETS[1].bg, Theme.PRESETS[1].accent, Theme.PRESETS[1].accent2)
 
 local bound = setmetatable({}, { __mode = "k" }) -- instance -> { prop = token }
 local hooks = {}
@@ -71,8 +73,22 @@ end
 -- functions that redraw state-dependent colours (switch on/off etc.) after a palette change
 function Theme.onChange(fn) hooks[#hooks + 1] = fn end
 
-function Theme.apply(bg, accent)
-	Theme.c = Theme.build(bg, accent)
+-- UIGradients that carry the accent gradient (grad1 -> grad2)
+local gradients = setmetatable({}, { __mode = "k" })
+function Theme.gradient(parent, rotation)
+	local g = Instance.new("UIGradient")
+	g.Rotation = rotation or 0
+	g.Color = ColorSequence.new(Theme.c.grad1, Theme.c.grad2)
+	g.Parent = parent
+	gradients[g] = true
+	return g
+end
+
+function Theme.apply(bg, accent, accent2)
+	Theme.c = Theme.build(bg, accent, accent2)
+	for g in pairs(gradients) do
+		pcall(function() g.Color = ColorSequence.new(Theme.c.grad1, Theme.c.grad2) end)
+	end
 	for inst, props in pairs(bound) do
 		for prop, token in pairs(props) do
 			pcall(function() inst[prop] = Theme.c[token] end)

@@ -43,11 +43,13 @@ function Controls.switch(parent, pos, anchor)
 	local track = new("TextButton", { Size = UDim2.fromOffset(34, 20), Position = pos, AnchorPoint = anchor or Vector2.zero, AutoButtonColor = false,
 		Text = "", BorderSizePixel = 0, Parent = parent }, { corner(10) })
 	local knob = new("Frame", { Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(3, 3), BorderSizePixel = 0, Parent = track }, { corner(7) })
+	local grad = Theme.gradient(track, 0) -- the accent gradient shows only while on (a UIGradient tints a white track)
 	local on = false
 	local sw = { button = track }
 	local function paint(animate)
-		local tc = on and Theme.c.accent or Theme.c.elem
-		local kc = on and Theme.c.onAccent or Theme.c.sub
+		grad.Enabled = on
+		local tc = on and Color3.new(1, 1, 1) or Theme.c.elem
+		local kc = on and Color3.new(1, 1, 1) or Theme.c.sub
 		local kp = on and UDim2.fromOffset(17, 3) or UDim2.fromOffset(3, 3)
 		if animate then
 			tween(track, 0.16, { BackgroundColor3 = tc }); tween(knob, 0.16, { BackgroundColor3 = kc, Position = kp })
@@ -90,7 +92,8 @@ local function slider(parent, spec, sec, ctx)
 	local track = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, Parent = hit }, { corner(2) })
 	Theme.bind(track, "BackgroundColor3", "elem")
 	local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, Parent = track }, { corner(2) })
-	Theme.bind(fill, "BackgroundColor3", "accent")
+	fill.BackgroundColor3 = Color3.new(1, 1, 1)
+	Theme.gradient(fill, 0)
 	local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.fromOffset(12, 12), BorderSizePixel = 0, Parent = track }, { corner(6) })
 	Theme.bind(knob, "BackgroundColor3", "text")
 

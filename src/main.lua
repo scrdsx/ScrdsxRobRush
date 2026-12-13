@@ -17,9 +17,10 @@ local Window = __import("ui/window")
 
 -- features register themselves on import; this order is the order of the rows
 for _, m in ipairs({
-	"combat/aim", "combat/silent", "combat/trigger", "combat/targetui",
+	"combat/aim", "combat/silent", "combat/trigger", "combat/gunmods", "combat/targetui",
 	"visuals/esp", "visuals/chams", "visuals/world",
 	"heist/prompts", "heist/loot", "heist/inspector",
+	"movement/move", "movement/teleport",
 	"menu/settings", "menu/hud",
 }) do __import(m) end
 local Settings = __import("menu/settings")
@@ -38,6 +39,7 @@ for _, p in ipairs({
 	{ id = "combat", name = "Combat", icon = 4, subtitle = "Aimbot, silent aim, triggerbot and who they shoot" },
 	{ id = "visuals", name = "Visuals", icon = 3, subtitle = "See players, loot, stores and doors through walls" },
 	{ id = "heist", name = "Heist", icon = 6, subtitle = "Prompts, looting and the door / prompt inspector" },
+	{ id = "movement", name = "Movement", icon = 7, subtitle = "Speed, fly, noclip, teleports and escapes - watch the anti-cheat" },
 	{ id = "settings", name = "Settings", icon = 9, subtitle = "Menu, profiles, interface and performance" },
 }) do win:addPage(p) end
 for _, f in ipairs(Features.list) do win:addFeature(f) end
