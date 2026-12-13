@@ -4,7 +4,7 @@
 local env = getgenv and getgenv() or _G
 local BASE = env.SRobRushBase or "https://raw.githubusercontent.com/scrdsx/ScrdsxRobRush/main/"
 local LOCAL = env.SRobRushLocal
-local MODULES = { "combat/aim", "combat/gunmods", "combat/pick", "combat/silent", "combat/targetui", "combat/trigger", "core/config", "core/features", "core/icons", "core/keys", "core/logo", "core/maid", "core/scheduler", "core/state", "core/util", "game/inventory", "game/prompts", "game/rob", "game/targets", "game/units", "heist/inspector", "heist/loot", "heist/prompts", "menu/hud", "menu/settings", "movement/move", "movement/teleport", "ui/controls", "ui/overlay", "ui/theme", "ui/window", "visuals/chams", "visuals/esp", "visuals/world", "main" } -- written by build.py (every file in src/); main last
+local MODULES = { "combat/aim", "combat/gunmods", "combat/pick", "combat/shothook", "combat/silent", "combat/spin", "combat/targetui", "combat/trigger", "core/config", "core/features", "core/icons", "core/keys", "core/logo", "core/maid", "core/scheduler", "core/state", "core/util", "game/inventory", "game/prompts", "game/rob", "game/targets", "game/units", "heist/inspector", "heist/loot", "heist/prompts", "menu/hud", "menu/settings", "movement/move", "movement/teleport", "ui/controls", "ui/overlay", "ui/theme", "ui/window", "visuals/chams", "visuals/esp", "visuals/tracers", "visuals/world", "main" } -- written by build.py (every file in src/); main last
 
 -- raw.githubusercontent.com caches files for ~5 minutes (and some executors cache on top), so a plain
 -- fetch can hand back an old release. Pin to the latest commit SHA instead: those URLs never go stale.

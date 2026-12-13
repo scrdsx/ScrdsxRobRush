@@ -22,78 +22,108 @@ Scheduler.heartbeat("hud.fps", function()
 	end
 end)
 
-local function plate(parent)
-	local f = new("Frame", { Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0, Parent = parent },
-		{ U.corner(7), U.pad(12, 12, 0, 0) })
-	Theme.bind(f, "BackgroundColor3", "panel")
-	local st = U.stroke(Theme.c.stroke); st.Parent = f; Theme.bind(st, "Color", "stroke")
+-- Herbata's in-game HUD look: small muted labels with white values on a very translucent dark card (top-left), and a right-edge
+-- module list of right-aligned names with a muted suffix, no plates.
+local function card(parent)
+	local f = new("Frame", { Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, BorderSizePixel = 0, BackgroundTransparency = 0.35,
+		Parent = parent }, { U.corner(10), U.pad(12, 14, 9, 9) })
+	Theme.bind(f, "BackgroundColor3", "bg")
+	local st = U.stroke(Theme.c.stroke, 0.2); st.Parent = f; Theme.bind(st, "Color", "stroke")
 	return f
 end
 
--- WATERMARK --------------------------------------------------------------------------------------------------------------------------
+-- WATERMARK (info block) -------------------------------------------------------------------------------------------------------------
 local mark
 Features.add({
-	id = "watermark", page = "settings", section = "Interface", name = "Watermark", default = true,
-	desc = "Name, role, fps and ping in the corner",
-	settings = {},
+	id = "watermark", page = "settings", section = "Interface", name = "Info block", default = true,
+	desc = "Name, role, cash, fps and ping, top-left",
+	settings = {
+		{ key = "cash", type = "toggle", name = "Show cash", default = true },
+		{ key = "pos", type = "toggle", name = "Show position", default = false },
+	},
 	start = function(cfg)
-		local f = plate(Overlay.gui())
+		local f = card(Overlay.gui())
 		f.Position = UDim2.fromOffset(16, 62) -- under the Roblox top bar
 		f.Visible = cfg.enabled
-		local l = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, RichText = true,
-			Font = Theme.semi, TextSize = 13, Text = "", Parent = f })
+		local l = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY, RichText = true,
+			Font = Theme.font, TextSize = 12, LineHeight = 1.15, TextXAlignment = Enum.TextXAlignment.Left, Text = "", Parent = f })
 		Theme.bind(l, "TextColor3", "text")
 		mark = f
 		Scheduler.heartbeat("watermark", function()
 			if not cfg.enabled then return end
+			local dim = U.hex(Theme.c.sub)
+			local function row(k, v) return ('<font color="#%s">%s</font>  %s'):format(dim, k, v) end
 			local role = Rob.MyRole()
-			l.Text = ('<font color="#%s"><b>SCRDSX</b></font>  Rob Rush   <font color="#%s">%s</font>   %d fps   %d ms'):format(
-				U.hex(Theme.c.accent), U.hex(Rob.ROLE_COLOR[role] or Theme.c.text), role, Hud.fps, Hud.ping)
+			local lines = {
+				('<b>Scrdsx</b>  <font color="#%s">%s</font>'):format(dim, U.lp.Name),
+				row("FPS", Hud.fps) .. '   ' .. row("Ping", Hud.ping .. " ms"),
+				row("Role", ('<font color="#%s">%s</font>'):format(U.hex(Rob.ROLE_COLOR[role] or Theme.c.text), role)),
+			}
+			if cfg.cash then
+				local cash = Rob.Cash()
+				if cash then lines[#lines + 1] = row("Cash", U.money(cash)) end
+			end
+			if cfg.pos then
+				local r = U.lp.Character and U.lp.Character:FindFirstChild("HumanoidRootPart")
+				if r then
+					local p = r.Position
+					lines[#lines + 1] = row("XYZ", ("%d  %d  %d"):format(p.X, p.Y, p.Z))
+				end
+			end
+			local text = table.concat(lines, "\n")
+			if l.Text ~= text then l.Text = text end
 		end, 2)
 	end,
 	onToggle = function(on) if mark then mark.Visible = on end end,
 	stop = function() if mark then mark:Destroy(); mark = nil end end,
 })
 
--- ACTIVE LIST ------------------------------------------------------------------------------------------------------------------------
+-- MODULE LIST ------------------------------------------------------------------------------------------------------------------------
 local listFrame
 local HIDE = { watermark = true, activelist = true, targetcard = true }
 Features.add({
-	id = "activelist", page = "settings", section = "Interface", name = "Active list",
-	desc = "Which features are on, top-right",
+	id = "activelist", page = "settings", section = "Interface", name = "Module list", default = true,
+	desc = "Features that are on, down the right edge",
 	settings = {
-		{ key = "keys", type = "toggle", name = "Show hotkeys", default = true },
+		{ key = "suffix", type = "toggle", name = "Show live info after the name", default = true },
+		{ key = "keys", type = "toggle", name = "Show hotkeys", default = false },
 	},
 	start = function(cfg)
-		listFrame = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 62), Size = UDim2.fromOffset(240, 0),
+		listFrame = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 62), Size = UDim2.fromOffset(320, 0),
 			AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = cfg.enabled, Parent = Overlay.gui() })
-		new("UIListLayout", { Padding = UDim.new(0, 3), HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = listFrame })
+		new("UIListLayout", { Padding = UDim.new(0, 1), HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder, Parent = listFrame })
 		local items = {}
 		Scheduler.heartbeat("activelist", function()
 			if not cfg.enabled then return end
-			local want = {}
-			for i, f in ipairs(Features.list) do
+			local dim = U.hex(Theme.c.sub)
+			local want, order = {}, {}
+			for _, f in ipairs(Features.list) do
 				if f.toggle and f.cfg.enabled and not HIDE[f.id] then
-					local key = f.cfg.hotkey
-					want[f.id] = { order = i, text = (cfg.keys and key ~= "None") and ('%s  <font color="#%s">%s</font>'):format(f.name, U.hex(Theme.c.dim), Keys.label(key)) or f.name }
+					local extra = ""
+					if cfg.suffix and f.status then
+						local ok, st = pcall(f.status, f.cfg)
+						if ok and st and st ~= "" then extra = " " .. tostring(st) end
+					end
+					if cfg.keys and f.cfg.hotkey and f.cfg.hotkey ~= "None" then extra = extra .. " [" .. Keys.label(f.cfg.hotkey) .. "]" end
+					local text = f.name .. (extra ~= "" and ('<font color="#%s">%s</font>'):format(dim, extra) or "")
+					want[f.id] = text
+					order[#order + 1] = { id = f.id, len = #f.name + #extra }
 				end
 			end
+			table.sort(order, function(a, b) return a.len > b.len end) -- longest on top, the classic staircase
 			for id, it in pairs(items) do
 				if not want[id] then it:Destroy(); items[id] = nil end
 			end
-			for id, w in pairs(want) do
-				local it = items[id]
+			for i, o in ipairs(order) do
+				local it = items[o.id]
 				if not it then
-					it = new("TextLabel", { Size = UDim2.fromOffset(0, 22), AutomaticSize = Enum.AutomaticSize.X, BorderSizePixel = 0, RichText = true,
-						Font = Theme.semi, TextSize = 13, Parent = listFrame }, { U.corner(5), U.pad(10, 10, 0, 0) })
-					Theme.bind(it, "BackgroundColor3", "panel"); Theme.bind(it, "TextColor3", "text")
-					local bar = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 10, 0, 0), Size = UDim2.new(0, 2, 1, 0), BorderSizePixel = 0,
-						Parent = it })
-					Theme.bind(bar, "BackgroundColor3", "accent")
-					items[id] = it
+					it = new("TextLabel", { Size = UDim2.fromOffset(0, 18), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, RichText = true,
+						Font = Theme.font, TextSize = 13, TextStrokeTransparency = 0.7, TextXAlignment = Enum.TextXAlignment.Right, Parent = listFrame })
+					Theme.bind(it, "TextColor3", "text")
+					items[o.id] = it
 				end
-				it.LayoutOrder = w.order
-				if it.Text ~= w.text then it.Text = w.text end
+				it.LayoutOrder = i
+				if it.Text ~= want[o.id] then it.Text = want[o.id] end
 			end
 		end, 4)
 	end,

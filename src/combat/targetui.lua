@@ -17,7 +17,7 @@ Features.add({
 		{ key = "mode", type = "choice", name = "Mode", options = { "Auto", "Everyone" }, default = "Auto" },
 		{ type = "chips", name = "Also shoot", keys = { { "civilians", "Civilians" }, { "criminals", "Other criminals" }, { "npcs", "NPCs" } } },
 		{ type = "chips", name = "Never shoot", keys = { { "skipDowned", "Knocked / surrendered" }, { "skipImmune", "Spawn immune" }, { "skipFriends", "Friends" } } },
-		{ key = "maxDist", type = "slider", name = "Max distance", min = 50, max = 2000, step = 25, suffix = " studs", default = 600 },
+		{ key = "maxDist", type = "slider", name = "Max distance", min = 50, max = 3000, step = 50, suffix = " studs", default = 1500 },
 	},
 	status = function(cfg) return cfg.mode == "Auto" and ("as " .. Rob.MyRole()) or "everyone" end,
 })

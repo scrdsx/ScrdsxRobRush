@@ -12,6 +12,7 @@ local Scheduler = __import("core/scheduler")
 local Keys = __import("core/keys")
 local State = __import("core/state")
 local Pick = __import("combat/pick")
+local Rob = __import("game/rob")
 local Overlay = __import("ui/overlay")
 
 local ring
@@ -30,7 +31,9 @@ local spec = Features.add({
 	settings = {
 		{ key = "key", type = "keybind", name = "Aim key", default = "MouseButton2" },
 		{ key = "part", type = "choice", name = "Aim at", options = { "Head", "Torso", "Closest" }, default = "Head" },
-		{ key = "fov", type = "slider", name = "FOV radius", min = 20, max = 600, step = 5, suffix = " px", default = 160 },
+		{ key = "sort", type = "choice", name = "Pick", options = { "Crosshair", "Distance", "Health" }, default = "Crosshair" },
+		{ key = "fov", type = "slider", name = "FOV radius", min = 20, max = 1200, step = 10, suffix = " px", default = 200 },
+		{ key = "predict", type = "toggle", name = "Ping prediction", default = true },
 		{ key = "smooth", type = "slider", name = "Speed (30 = snap)", min = 1, max = 30, step = 1, default = 14 },
 		{ key = "method", type = "choice", name = "Method", options = { "Mouse", "Camera" }, default = "Mouse" },
 		{ key = "gain", type = "slider", name = "Mouse strength (shaky = lower)", min = 0.1, max = 3, step = 0.1, default = 1 },
@@ -56,10 +59,13 @@ local spec = Features.add({
 		Scheduler.camera("aim", function(dt)
 			if not (cfg.enabled and Keys.isDown(cfg.key)) or State.menuOpen or Keys.typing() then idle(); return end
 			local cam = workspace.CurrentCamera
-			local t = Pick.best({ fov = cfg.fov, part = cfg.part, wallCheck = cfg.wallCheck, lock = cfg.sticky and locked or nil, useMouse = cfg.useMouse })
+			local t = Pick.best({ fov = cfg.fov, part = cfg.part, wallCheck = cfg.wallCheck, lock = cfg.sticky and locked or nil, useMouse = cfg.useMouse, sort = cfg.sort })
 			if not t then idle(); return end
 			locked, State.aimTarget = t.u, t
 			local pos = t.part.Position
+			if cfg.predict and t.u.root then
+				pos = pos + t.u.root.AssemblyLinearVelocity * math.clamp(Rob.Ping() / 2000, 0, 0.25)
+			end
 			local alpha = cfg.smooth >= 30 and 1 or (1 - math.exp(-cfg.smooth * dt))
 			if cfg.method == "Mouse" and mousemoverel then
 				local sp = cam:WorldToViewportPoint(pos)

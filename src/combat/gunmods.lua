@@ -49,6 +49,13 @@ local function apply()
 		if cfg.fullAuto and w.mode ~= "auto" then remember(w, "mode", nil, "auto") end
 		if cfg.fireRate ~= 100 then remember(w, "rpm", nil, w.rpm * cfg.fireRate / 100) end
 		if cfg.reload ~= 100 and type(w.reloadTime) == "number" then remember(w, "reloadTime", nil, w.reloadTime * cfg.reload / 100) end
+		-- the shot length the client casts (GunFeel: res.range = rr.dmg.range * scale)
+		local rr = rawget(w, "rr")
+		if cfg.range ~= 100 and type(rr) == "table" and type(rr.dmg) == "table" and type(rr.dmg.range) == "number" then
+			-- several guns can share one rr table: always scale the original, never an already-scaled value
+			local prev = saved[rr] and saved[rr]["dmg.range"]
+			remember(rr, "range", "dmg", (prev and prev.v or rr.dmg.range) * cfg.range / 100)
+		end
 		if cfg.noRecoil and type(w.cam) == "table" then
 			for _, k in ipairs({ "roll", "rollDisp" }) do
 				if type(w.cam[k]) == "number" then remember(w, k, "cam", 0) end
@@ -73,12 +80,13 @@ return Features.add({
 		{ type = "chips", name = "Mods", keys = { { "noRecoil", "No recoil" }, { "noSpread", "No spread" }, { "fullAuto", "Full auto" } } },
 		{ key = "fireRate", type = "slider", name = "Fire rate", min = 50, max = 300, step = 10, suffix = "%", default = 100 },
 		{ key = "reload", type = "slider", name = "Reload time", min = 10, max = 100, step = 5, suffix = "%", default = 100 },
+		{ key = "range", type = "slider", name = "Range", min = 100, max = 500, step = 25, suffix = "%", default = 100 },
 	},
 	defaults = { noRecoil = true, noSpread = true, fullAuto = true },
 	status = function(c) return c.enabled and (applied .. " guns modded") or "" end,
 	start = function(c)
 		cfg = c
-		for _, k in ipairs({ "noRecoil", "noSpread", "fullAuto", "fireRate", "reload" }) do
+		for _, k in ipairs({ "noRecoil", "noSpread", "fullAuto", "fireRate", "reload", "range" }) do
 			Config.on("gunmods", k, function() if c.enabled then apply() end end)
 		end
 	end,

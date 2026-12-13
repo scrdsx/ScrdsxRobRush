@@ -43,19 +43,31 @@ local function screenDist(cam, part, c)
 	return (Vector2.new(sp.X, sp.Y) - c).Magnitude
 end
 
+-- o.any: ignore the screen (targets behind you count too), ranked by world distance
+-- o.sort: "Crosshair" (default, screen distance) | "Distance" (world) | "Health" (lowest first); FOV still applies unless o.any
 local function candidate(o, cam, c, origin, u)
-	if (u.root.Position - origin).Magnitude > Targets.cfg.maxDist then return nil end
+	local dist = (u.root.Position - origin).Magnitude
+	if dist > Targets.cfg.maxDist then return nil end
 	local head, torso = u.head, u.torso
-	local dh = head and head.Parent and screenDist(cam, head, c)
-	local dt = torso and torso.Parent and screenDist(cam, torso, c)
 	local part, d
-	if o.part == "Torso" then part, d = torso, dt
-	elseif o.part == "Closest" then
-		if dh and (not dt or dh <= dt) then part, d = head, dh else part, d = torso, dt end
-	else part, d = head, dh end
-	if not (part and d) then return nil end
-	if o.lock ~= u and d > o.fov then return nil end
-	return { u = u, head = head, torso = torso, part = part, d = d }
+	if o.any then
+		part = (o.part == "Torso") and torso or head or torso
+		if not (part and part.Parent) then return nil end
+		d = dist
+	else
+		local dh = head and head.Parent and screenDist(cam, head, c)
+		local dt = torso and torso.Parent and screenDist(cam, torso, c)
+		if o.part == "Torso" then part, d = torso, dt
+		elseif o.part == "Closest" then
+			if dh and (not dt or dh <= dt) then part, d = head, dh else part, d = torso, dt end
+		else part, d = head, dh end
+		if not (part and d) then return nil end
+		if o.lock ~= u and d > o.fov then return nil end
+	end
+	local rank = d
+	if o.sort == "Distance" then rank = dist
+	elseif o.sort == "Health" then rank = u.hum.Health + d * 0.001 end
+	return { u = u, head = head, torso = torso, part = part, d = rank, dist = dist }
 end
 
 local pool = {}

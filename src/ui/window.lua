@@ -55,6 +55,9 @@ function Window.new(opts)
 
 	local gui = maid:give(U.screen(50))
 	self.gui = gui
+	-- Herbata dims the world behind the open GUI
+	self.backdrop = new("Frame", { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55,
+		BorderSizePixel = 0, ZIndex = 0, Parent = gui })
 	local holder = new("Frame", { Name = "Root", Size = UDim2.fromOffset(W, H), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		BackgroundTransparency = 1, Parent = gui })
 	self.holder = holder
@@ -444,6 +447,7 @@ function Window:setStatusSource(fn) self.statusFn = fn end
 -- VISIBILITY / DRAG / SCALE ----------------------------------------------------------------------------------------------------------
 function Window:setVisible(v)
 	self.visible = v
+	self.backdrop.Visible = v and self.dim ~= false
 	if v then
 		self.holder.Visible = true
 		self.uiScale.Scale = self.scale * 0.97
@@ -457,11 +461,21 @@ end
 
 function Window:toggle() self:setVisible(not self.visible) end
 
+-- Herbata's sizing: about 74% x 78% of the screen, capped at 1000 x 620, never below 760 x 480 (then it scales down instead).
+-- The UI scale is only your Menu scale setting; on small screens the window shrinks as a whole so nothing overlaps.
 function Window:_autoScale()
 	local cam = workspace.CurrentCamera
-	local vh = cam and cam.ViewportSize.Y or 900
-	self.scale = math.clamp(vh / 1000, 0.65, 1.3) * self.userScale
+	local vp = cam and cam.ViewportSize or Vector2.new(1600, 900)
+	local us = self.userScale
+	local w = math.clamp(vp.X * 0.74 / us, 760, 1000)
+	local h = math.clamp(vp.Y * 0.78 / us, 480, 620)
+	local fit = math.min(1, vp.X * 0.96 / (w * us), vp.Y * 0.92 / (h * us))
+	self.holder.Size = UDim2.fromOffset(w, h)
+	self.scale = us * fit
 	self.uiScale.Scale = self.scale
+	if not self.vpConn and cam then
+		self.vpConn = self.maid:give(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function() self:_autoScale() end))
+	end
 end
 
 function Window:setUserScale(s)

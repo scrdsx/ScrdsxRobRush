@@ -18,7 +18,8 @@ Features.add({
 		{ key = "theme", type = "choice", name = "Theme", options = Theme.PRESET_NAMES, default = "Silver" },
 		{ key = "accent", type = "color", name = "Accent", default = Theme.PRESETS[1].accent },
 		{ key = "scale", type = "slider", name = "Size", min = 60, max = 160, step = 5, suffix = "%", default = 100 },
-		{ key = "blur", type = "toggle", name = "Blur the game behind the menu", default = false },
+		{ key = "blur", type = "toggle", name = "Blur the game behind the menu", default = true },
+		{ key = "dim", type = "toggle", name = "Dim the game behind the menu", default = true },
 		{ key = "notifications", type = "toggle", name = "Notifications", default = true },
 		{ key = "hotkeyToasts", type = "toggle", name = "Notify on hotkey toggles", default = true },
 	},
@@ -121,6 +122,9 @@ function Settings.attach(window, unload)
 	applyTheme()
 	win:setUserScale(c.scale / 100)
 	win.notifyMuted = not c.notifications
+	win.dim = c.dim
+	win.backdrop.Visible = win.visible and c.dim
+	Config.on("menu", "dim", function(v) win.dim = v; win.backdrop.Visible = win.visible and v end)
 end
 
 return Settings

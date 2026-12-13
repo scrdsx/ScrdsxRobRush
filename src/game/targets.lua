@@ -14,7 +14,7 @@ local Targets = {}
 local cfg = Config.section("targets")
 for k, v in pairs({
 	mode = "Auto", civilians = false, criminals = false, npcs = false,
-	skipDowned = true, skipImmune = true, skipFriends = true, maxDist = 600,
+	skipDowned = true, skipImmune = true, skipFriends = true, maxDist = 1500,
 }) do Config.define("targets", k, v) end
 
 -- IsFriendsWith yields (web call): one background lookup per player, cached

@@ -36,6 +36,17 @@ function Rob.InFight(model)
 	return s == nil or not OUT[s]
 end
 
+-- ping in ms, read at most once a second
+local pingVal, pingAt = 0, 0
+function Rob.Ping()
+	local now = os.clock()
+	if now - pingAt > 1 then
+		pingAt = now
+		pcall(function() pingVal = game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue() end)
+	end
+	return pingVal
+end
+
 -- same party (RRParty on the player) = teammate; the game's AimAssist never targets them
 function Rob.SameParty(plr)
 	if not plr then return false end

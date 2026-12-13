@@ -17,8 +17,8 @@ local Window = __import("ui/window")
 
 -- features register themselves on import; this order is the order of the rows
 for _, m in ipairs({
-	"combat/aim", "combat/silent", "combat/trigger", "combat/gunmods", "combat/targetui",
-	"visuals/esp", "visuals/chams", "visuals/world",
+	"combat/aim", "combat/silent", "combat/trigger", "combat/gunmods", "combat/spin", "combat/targetui",
+	"visuals/esp", "visuals/chams", "visuals/tracers", "visuals/world",
 	"heist/prompts", "heist/loot", "heist/inspector",
 	"movement/move", "movement/teleport",
 	"menu/settings", "menu/hud",
