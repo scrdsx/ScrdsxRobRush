@@ -15,7 +15,7 @@ Features.add({
 	keywords = "theme color accent scale size key blur",
 	settings = {
 		{ key = "key", type = "keybind", name = "Open / close menu", default = "RightShift" },
-		{ key = "theme", type = "choice", name = "Theme", options = Theme.PRESET_NAMES, default = "Neon" },
+		{ key = "theme", type = "choice", name = "Theme", options = Theme.PRESET_NAMES, default = "Silver" },
 		{ key = "accent", type = "color", name = "Accent", default = Theme.PRESETS[1].accent },
 		{ key = "scale", type = "slider", name = "Size", min = 60, max = 160, step = 5, suffix = "%", default = 100 },
 		{ key = "blur", type = "toggle", name = "Blur the game behind the menu", default = false },
@@ -103,8 +103,7 @@ Features.add({
 local function applyTheme()
 	local c = Config.section("menu")
 	local p = Theme.preset(c.theme)
-	-- a custom accent keeps the theme's second colour unless it is the theme's own accent
-	Theme.apply(p.bg, c.accent, p.accent2)
+	Theme.apply(p.bg, c.accent)
 end
 
 function Settings.attach(window, unload)

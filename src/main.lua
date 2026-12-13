@@ -40,7 +40,7 @@ for _, p in ipairs({
 	{ id = "visuals", name = "Visuals", icon = 3, subtitle = "See players, loot, stores and doors through walls" },
 	{ id = "heist", name = "Heist", icon = 6, subtitle = "Prompts, looting and the door / prompt inspector" },
 	{ id = "movement", name = "Movement", icon = 7, subtitle = "Speed, fly, noclip, teleports and escapes - watch the anti-cheat" },
-	{ id = "settings", name = "Settings", icon = 9, subtitle = "Menu, profiles, interface and performance" },
+	{ id = "settings", name = "Settings", icon = 9, section = "CLIENT", subtitle = "Menu, profiles, interface and performance" },
 }) do win:addPage(p) end
 for _, f in ipairs(Features.list) do win:addFeature(f) end
 win:setPage("combat")
@@ -50,13 +50,10 @@ local ROLE_HEX = { Police = "6096ff", Criminal = "ff5c6e", Civilian = "aab0be" }
 win:setStatusSource(function()
 	local role = Rob.MyRole()
 	local parts = { ('<font color="#%s"><b>%s</b></font>'):format(ROLE_HEX[role] or "e8ecf4", role:upper()) }
-	local cash, dirty = Rob.Cash()
+	local cash = Rob.Cash()
 	if cash then parts[#parts + 1] = U.money(cash) end
-	if dirty and dirty > 0 then parts[#parts + 1] = ('<font color="#f5be46">%s dirty</font>'):format(U.money(dirty)) end
 	if Rob.Wanted() then parts[#parts + 1] = '<font color="#ff9646"><b>WANTED</b></font>' end
-	parts[#parts + 1] = Hud.fps .. " fps"
-	parts[#parts + 1] = Hud.ping .. " ms"
-	return table.concat(parts, '   <font color="#5f5a54">·</font>   ')
+	return table.concat(parts, '  <font color="#5e6478">·</font>  ')
 end)
 
 -- blur behind the menu (optional)
