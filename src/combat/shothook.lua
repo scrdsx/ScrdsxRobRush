@@ -13,7 +13,8 @@
 local Rob = __import("game/rob")
 local Scheduler = __import("core/scheduler")
 
-local ShotHook = { stats = { shots = 0, pellets = 0, copies = 0 }, err = nil }
+local U = __import("core/util")
+local ShotHook = { stats = { shots = 0, pellets = 0, copies = 0, srvShots = 0, srvHits = 0, lastDmg = 0 }, err = nil, lastShot = 0 }
 local pres, posts, pellets = {}, {}, {}
 local hooked = {} -- GunFeel table -> { compute = orig, cast = orig, w1, w2 }
 local wants = {}
@@ -26,6 +27,7 @@ function ShotHook.pellet(fn) pellets[#pellets + 1] = fn end
 local function wrapCompute(orig)
 	return function(cfg, hand, stance, camCF, aimed, filter)
 		ShotHook.stats.shots = ShotHook.stats.shots + 1
+		ShotHook.lastShot = os.clock()
 		local look = camCF
 		for _, fn in ipairs(pres) do
 			local ok, v = pcall(fn, look)
@@ -91,10 +93,35 @@ end
 
 function ShotHook.installed() return ShotHook.stats.copies > 0 end
 
+-- what the SERVER said about our shots: Combat:OnClientEvent("shot", player, weapon, from, to) for every accepted shot and
+-- ("hit", victim, damage, pos, part, attacker, from, ...) for every hit (both seen in the dump's remote log)
+local combatRemote
+function ShotHook.remote()
+	if combatRemote and combatRemote.Parent then return combatRemote end
+	local f = U.RS:FindFirstChild("RobRushWeapons")
+	combatRemote = f and f:FindFirstChild("Combat")
+	return combatRemote
+end
+task.spawn(function()
+	local f = U.RS:WaitForChild("RobRushWeapons", 60)
+	local r = f and f:WaitForChild("Combat", 60)
+	if not r then return end
+	combatRemote = r
+	r.OnClientEvent:Connect(function(kind, a, b, c, d, e)
+		if kind == "shot" and a == U.lp then
+			ShotHook.stats.srvShots = ShotHook.stats.srvShots + 1
+		elseif kind == "hit" and e == U.lp then
+			ShotHook.stats.srvHits = ShotHook.stats.srvHits + 1
+			ShotHook.stats.lastDmg = tonumber(b) or 0
+		end
+	end)
+end)
+
 function ShotHook.describe()
 	local s = ShotHook.stats
 	if s.copies == 0 then return ShotHook.err or "not installed (turn a feature on)" end
-	return ("%d copy hooked  ·  shots %d  ·  pellets %d%s"):format(s.copies, s.shots, s.pellets,
+	return ("%d copy hooked  ·  shots %d  ·  pellets %d\nserver: %d shots accepted  ·  %d hits%s%s"):format(s.copies, s.shots, s.pellets,
+		s.srvShots, s.srvHits, s.srvHits > 0 and ("  (last " .. s.lastDmg .. " dmg)") or "",
 		s.shots == 0 and "\nfire once: if shots stays 0 the game isn't using the hooked copy" or "")
 end
 

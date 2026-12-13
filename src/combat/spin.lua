@@ -5,6 +5,7 @@
 local U = __import("core/util")
 local Features = __import("core/features")
 local Scheduler = __import("core/scheduler")
+local ShotHook = __import("combat/shothook")
 
 local lp = U.lp
 local yaw = 0
@@ -24,11 +25,13 @@ return Features.add({
 		{ key = "mode", type = "choice", name = "Mode", options = { "Spin", "Jitter", "Backwards" }, default = "Spin" },
 		{ key = "speed", type = "slider", name = "Spin speed", min = 90, max = 3600, step = 90, suffix = "°/s", default = 1440 },
 		{ key = "jitter", type = "slider", name = "Jitter angle", min = 10, max = 180, step = 5, suffix = "°", default = 90 },
+		{ key = "pause", type = "toggle", name = "Stop spinning while shooting", default = true },
 	},
 	status = function(c) return c.enabled and c.mode or "" end,
 	start = function(c)
 		Scheduler.heartbeat("spin", function(dt)
 			if not c.enabled then return end
+			if c.pause and os.clock() - ShotHook.lastShot < 0.5 then restore(); return end
 			local ch = lp.Character
 			local hum = ch and ch:FindFirstChildOfClass("Humanoid")
 			local root = ch and ch:FindFirstChild("HumanoidRootPart")

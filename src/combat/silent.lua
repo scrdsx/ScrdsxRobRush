@@ -18,6 +18,7 @@ local silentCfg, spreadCfg
 local ring
 local redirected = 0
 local aimPos -- where this shot is going (set in pre, used in post)
+local lastAimSync = 0
 
 local function predicted(t)
 	local part = t.part
@@ -42,7 +43,26 @@ ShotHook.pre(function(camCF)
 	if not pos then return nil end
 	aimPos = pos
 	redirected = redirected + 1
-	return CFrame.lookAt(camCF.Position, pos)
+	local look = CFrame.lookAt(camCF.Position, pos)
+	-- the game reports where you aim with Combat:FireServer("aim", model, dir, origin) (CombatClient, throttled 0.3 s);
+	-- send the redirected direction first so the server's last-known aim matches the shot
+	if silentCfg.syncAim then
+		local now = os.clock()
+		if now - lastAimSync > 0.08 then
+			lastAimSync = now
+			local r = ShotHook.remote()
+			if r then pcall(r.FireServer, r, "aim", nil, look.LookVector, camCF.Position) end
+		end
+	end
+	-- turn the body to the target (the server may compare the shot with where you face)
+	if silentCfg.face then
+		local ch = Rob.MyRoot()
+		if ch then
+			local flat = Vector3.new(pos.X, ch.Position.Y, pos.Z)
+			if (flat - ch.Position).Magnitude > 0.5 then ch.CFrame = CFrame.lookAt(ch.Position, flat) end
+		end
+	end
+	return look
 end)
 
 ShotHook.post(function(res, look)
@@ -88,11 +108,17 @@ local silent = Features.add({
 		{ key = "reach", type = "toggle", name = "Reach past gun range", default = true },
 		{ key = "predict", type = "toggle", name = "Ping prediction", default = true },
 		{ key = "allPellets", type = "toggle", name = "All shotgun pellets on target", default = true },
+		{ key = "syncAim", type = "toggle", name = "Tell the server I'm aiming there", default = true },
+		{ key = "face", type = "toggle", name = "Turn body to target on shot", default = true },
 		{ key = "wallCheck", type = "toggle", name = "Visible targets only", default = true },
 		{ key = "showFov", type = "toggle", name = "Show FOV ring", default = true },
 		{ key = "fovColor", type = "color", name = "Ring colour", default = Color3.fromRGB(194, 200, 210) },
 		{ type = "info", name = "Targets", get = function() return Pick.explain() end },
 		{ type = "info", name = "Hook", get = function() return ShotHook.describe() .. "\nredirected " .. redirected end },
+		{ type = "button", name = "Copy report (send it to me)", run = function()
+			local text = "Targets: " .. Pick.explain() .. "\nHook: " .. ShotHook.describe() .. "\nredirected " .. redirected
+			if setclipboard then pcall(setclipboard, text); State.notify("Report copied", "good", 2) else print(text); State.notify("Printed to F9", "good", 2) end
+		end },
 	},
 	status = function(cfg)
 		if not cfg.enabled then return "" end
